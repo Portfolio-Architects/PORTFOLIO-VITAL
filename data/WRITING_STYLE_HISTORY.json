@@ -1,0 +1,1071 @@
+[
+  {
+    "timestamp": "2026-12-07T08:07:27.828Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\b9d8ce87-907d-4df5-afa9-fff6c9ae0704\\scratch\\gangnam_briefing_draft.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-07T08:10:19.687Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\b9d8ce87-907d-4df5-afa9-fff6c9ae0704\\scratch\\gangnam_briefing_draft.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-07T08:11:22.770Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\b9d8ce87-907d-4df5-afa9-fff6c9ae0704\\scratch\\gangnam_briefing_draft.md",
+    "mode": "official",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-07T08:12:17.410Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\b9d8ce87-907d-4df5-afa9-fff6c9ae0704\\scratch\\gangnam_briefing_draft.md",
+    "mode": "official",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-07T09:07:41.398Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\b9d8ce87-907d-4df5-afa9-fff6c9ae0704\\scratch\\bansanghoe_draft.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "forcedPass": false,
+    "valid": false,
+    "score": 66,
+    "violationCount": 4,
+    "violations": [
+      {
+        "code": "L_ling",
+        "line": 3,
+        "matched": "요"
+      },
+      {
+        "code": "L_len",
+        "line": 10,
+        "matched": "63자 (상한 55자)"
+      },
+      {
+        "code": "L_len",
+        "line": 11,
+        "matched": "56자 (상한 55자)"
+      },
+      {
+        "code": "L_len",
+        "line": 18,
+        "matched": "60자 (상한 55자)"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-07T09:08:03.719Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\b9d8ce87-907d-4df5-afa9-fff6c9ae0704\\scratch\\bansanghoe_draft.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-09T04:44:16.398Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\17f13822-8ca7-4253-b3a4-8cab54908b94\\implementation_plan.md",
+    "mode": "tech",
+    "toolName": "write_file",
+    "attempt": 1,
+    "forcedPass": false,
+    "valid": false,
+    "score": 0,
+    "violationCount": 19,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 8,
+        "matched": "82자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 10,
+        "matched": "94자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 11,
+        "matched": "102자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 14,
+        "matched": "81자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 63,
+        "matched": "77자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 70,
+        "matched": "76자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 71,
+        "matched": "112자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 80,
+        "matched": "99자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 81,
+        "matched": "85자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 85,
+        "matched": "102자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 164,
+        "matched": "86자 (상한 75자)"
+      },
+      {
+        "code": "L_adverb",
+        "line": 182,
+        "matched": "정확히"
+      },
+      {
+        "code": "L_len",
+        "line": 241,
+        "matched": "96자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 257,
+        "matched": "89자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 264,
+        "matched": "98자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 282,
+        "matched": "82자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 287,
+        "matched": "119자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 300,
+        "matched": "114자 (상한 75자)"
+      },
+      {
+        "code": "L_len",
+        "line": 312,
+        "matched": "80자 (상한 75자)"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-09T04:45:08.461Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\17f13822-8ca7-4253-b3a4-8cab54908b94\\implementation_plan.md",
+    "mode": "tech",
+    "toolName": "write_file",
+    "attempt": 1,
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-09T04:57:16.597Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\.agents\\skills\\vital-governance-ops\\SKILL.md",
+    "mode": "tech",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-09T04:57:39.707Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\PORTFOLIO VITAL - Engineering Report.md",
+    "mode": "tech",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-09T04:57:40.006Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\tasks\\plan.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "retry_block",
+    "forcedPass": false,
+    "valid": false,
+    "score": 92,
+    "violationCount": 1,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 10,
+        "matched": "59자 (상한 55자)",
+        "context": "4중 회귀 게이트: 프로파일 스키마, RWSE 24건, RSI 10건, 10대 거버넌스 문서를 통합 검증함"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-09T04:57:40.557Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\tasks\\todo.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "retry_block",
+    "forcedPass": false,
+    "valid": false,
+    "score": 92,
+    "violationCount": 1,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 17,
+        "matched": "57자 (상한 55자)",
+        "context": "진단, 백업, Tier 1 변이, 4중 회귀 게이트, 자동 롤백, Circuit Breaker를 구현함"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-09T04:57:56.835Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\tasks\\plan.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 2,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-09T04:57:58.910Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\tasks\\todo.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 2,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-09T05:02:12.737Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\17f13822-8ca7-4253-b3a4-8cab54908b94\\walkthrough.md",
+    "mode": "tech",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "retry_block",
+    "forcedPass": false,
+    "valid": false,
+    "score": 92,
+    "violationCount": 1,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 27,
+        "matched": "88자 (상한 75자)",
+        "context": "SKILL.md, PORTFOLIO VITAL - Engineering Report.md(Milestone "
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-09T05:02:28.437Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\17f13822-8ca7-4253-b3a4-8cab54908b94\\walkthrough.md",
+    "mode": "tech",
+    "toolName": "write_file",
+    "attempt": 2,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-09T08:16:30.276Z",
+    "filePath": "C:\\Users\\user\\.gemini\\antigravity\\brain\\b885adcd-d185-4dd9-9f72-e418bc4ffc5d\\scratch\\draft_seoul_fitness_2027.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-10T06:38:30.616Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\scratch\\draft_audit_report_ai_fitness.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-10T06:41:27.272Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\scratch\\draft_audit_report_ai_fitness.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-10T06:42:56.376Z",
+    "filePath": "D:\\Desktop\\[붙임2] 일상감사결과 집행전말보고서(찾아가는 AI 서울체력장 측정 장비 구매).hwpx",
+    "mode": "official",
+    "toolName": "Stop",
+    "attempt": 1,
+    "eventType": "stop_audit",
+    "forcedPass": false,
+    "valid": false,
+    "score": 44,
+    "violationCount": 7,
+    "violations": [
+      {
+        "code": "L_dot",
+        "line": 5,
+        "matched": "· (1회)",
+        "context": "□ 계약방법·절차 등 적정성"
+      },
+      {
+        "code": "L_len",
+        "line": 6,
+        "matched": "84자 (상한 55자)",
+        "context": "「지방계약법 시행령」 제30조(수의계약대상자의 선정절차 등) 제1항제2호에 따라 추정가격(부가세 제외) 2천"
+      },
+      {
+        "code": "L_dot",
+        "line": 18,
+        "matched": "· (2회)",
+        "context": "｢중대재해처벌 등에 관한 법률｣에 따라, 중대 산업·시민 재해가 발생하지 않도록 안전·보건 확보에 필요한 사"
+      },
+      {
+        "code": "L_len",
+        "line": 18,
+        "matched": "92자 (상한 55자)",
+        "context": "｢중대재해처벌 등에 관한 법률｣에 따라, 중대 산업·시민 재해가 발생하지 않도록 안전·보건 확보에 필요한 사"
+      },
+      {
+        "code": "L_dot",
+        "line": 19,
+        "matched": "· (1회)",
+        "context": "담당 직원은 ｢청탁금지법｣의 주요 내용을 정확히 숙지하여 업무처리 과정 전반에 걸쳐 법령 등을 위반하는 일이"
+      },
+      {
+        "code": "L_adverb",
+        "line": 19,
+        "matched": "정확히",
+        "context": "금지법｣의 주요 내용을 정확히 숙지하여 업무처리 과정 "
+      },
+      {
+        "code": "L_len",
+        "line": 19,
+        "matched": "73자 (상한 55자)",
+        "context": "담당 직원은 ｢청탁금지법｣의 주요 내용을 정확히 숙지하여 업무처리 과정 전반에 걸쳐 법령 등을 위반하는 일이"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-10T07:56:03.232Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\PORTFOLIO VITAL - Engineering Report.md",
+    "mode": "tech",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T01:15:07.122Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\PORTFOLIO VITAL - Engineering Report.md",
+    "mode": "tech",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T01:15:36.756Z",
+    "filePath": "chat://response",
+    "mode": "chat",
+    "toolName": "chat_audit",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T05:25:33.168Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\docs\\superpowers\\specs\\2026-12-11-budget-tab-b1-redesign.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "retry_block",
+    "forcedPass": false,
+    "valid": false,
+    "score": 4,
+    "violationCount": 12,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 5,
+        "matched": "77자 (상한 54자)",
+        "context": "5대 항목: 얼마를(예산과 집행액), 어디에(세부사업과 통계목), 몇%(집행률과 미집행률), 남은 잔액, 지"
+      },
+      {
+        "code": "L_adverb",
+        "line": 57,
+        "matched": "직접",
+        "context": " 안정성: 컴포넌트 내 직접 금지, 격리, 준수."
+      },
+      {
+        "code": "L_len",
+        "line": 65,
+        "matched": "83자 (상한 54자)",
+        "context": "중앙/우측: 서브뷰 전환( / , Tier 2 서브탭과 양방향 동기화), 토글 스위치(기본값: 켜짐, 1클릭"
+      },
+      {
+        "code": "L_len",
+        "line": 66,
+        "matched": "64자 (상한 54자)",
+        "context": "불용 위험(집행률 70% 미만 잔여 사업) 스트립: 존재 시 헤더 직하단 1줄 유지(클릭 시 예정 등록 모달"
+      },
+      {
+        "code": "L_len",
+        "line": 80,
+        "matched": "57자 (상한 54자)",
+        "context": "통계목 각 행: 통계목명, 미니 2색 스택 바(일반지출/일상경비지급/예정/유보), 집행률%, 남은 잔액"
+      },
+      {
+        "code": "L_len",
+        "line": 98,
+        "matched": "61자 (상한 54자)",
+        "context": "등식 스트립 직하단에 단일 비례 스택 바(일반지출, 일상경비지급, 예정, 유보, 잔액)와 범례 수치 1줄 배"
+      },
+      {
+        "code": "L_len",
+        "line": 101,
+        "matched": "63자 (상한 54자)",
+        "context": "각 행에 이름, 비례 스택 바, 일반지출/일상경비지급 금액, 집행률%, 남은 잔액 표시(클릭 시 하위 범위 "
+      },
+      {
+        "code": "L_len",
+        "line": 110,
+        "matched": "62자 (상한 54자)",
+        "context": "재원 분할 내역(재원별 비중%와 금액)과 산출기초 세부 항목(이름과 금액 인라인 수정, 하위 , 개별재원) "
+      },
+      {
+        "code": "L_len",
+        "line": 119,
+        "matched": "90자 (상한 54자)",
+        "context": "토글 기본값: (켜짐)로 설정해 기존 화면과 동일하게 예정 반영 후 예상 잔액과 초과 경고를 진입 즉시 노출"
+      },
+      {
+        "code": "L_len",
+        "line": 120,
+        "matched": "67자 (상한 54자)",
+        "context": "초기 선택 범위: 딥링크( )가 없을 때 (전체 예산)을 기본 선택해 3개 사업 전체 요약과 비교 바를 첫 "
+      },
+      {
+        "code": "L_len",
+        "line": 121,
+        "matched": "115자 (상한 54자)",
+        "context": "정책사업 단위 필터: 현행 실무 데이터가 1개 정책사업이므로 기본 UI에서 정책사업 드롭다운을 숨기고 세부사"
+      },
+      {
+        "code": "L_len",
+        "line": 125,
+        "matched": "59자 (상한 54자)",
+        "context": "모바일( 이하)에서 좌측 목록과 우측 패널 간 전환 UX(상단 접이식 목록 또는 스택 배치) 세부 스타일링"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-11T05:26:14.413Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\docs\\superpowers\\specs\\2026-12-11-budget-tab-b1-redesign.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 2,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T05:33:37.767Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\docs\\superpowers\\specs\\2026-12-11-budget-tab-b1-redesign.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "retry_block",
+    "forcedPass": false,
+    "valid": false,
+    "score": 92,
+    "violationCount": 1,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 144,
+        "matched": "64자 (상한 54자)",
+        "context": "등식 0원 균형 방식: 토글 켜짐 시 금액을 박스 2, 3 주 금액에 합산하고 보조 줄에 확정과 예정을 분리"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-11T05:34:04.335Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\docs\\superpowers\\specs\\2026-12-11-budget-tab-b1-redesign.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 2,
+    "eventType": "retry_block",
+    "forcedPass": false,
+    "valid": false,
+    "score": 92,
+    "violationCount": 1,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 144,
+        "matched": "64자 (상한 54자)",
+        "context": "등식 0원 균형 방식: 토글 켜짐 시 금액을 박스 2, 3 주 금액에 합산하고 보조 줄에 확정과 예정을 분리"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-11T05:34:33.269Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\docs\\superpowers\\specs\\2026-12-11-budget-tab-b1-redesign.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 3,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T05:46:12.302Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\PORTFOLIO VITAL - Engineering Report.md",
+    "mode": "tech",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T06:06:30.675Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\PORTFOLIO VITAL - Engineering Report.md",
+    "mode": "tech",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T06:06:48.165Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\docs\\superpowers\\specs\\2026-12-11-budget-tab-b1-redesign.md",
+    "mode": "official",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T06:17:05.653Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\PORTFOLIO VITAL - Engineering Report.md",
+    "mode": "tech",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T08:44:07.111Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\scratch\\draft_2027_medihealth_master_plan.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 1,
+    "eventType": "retry_block",
+    "forcedPass": false,
+    "valid": false,
+    "score": 0,
+    "violationCount": 50,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 8,
+        "matched": "66자 (상한 54자)",
+        "context": "관련근거: ｢국민건강증진법｣ 제19조; ｢지역보건법｣ 제11조; ｢국민체육진흥법｣ 제16조의2; ｢지방재정법"
+      },
+      {
+        "code": "L_len",
+        "line": 51,
+        "matched": "58자 (상한 54자)",
+        "context": "(지역 여건 및 주민 수요) 2025년 보건소 이용자 요구도 조사(502명)에서 신체활동 수요가 최상위임"
+      },
+      {
+        "code": "L_len",
+        "line": 55,
+        "matched": "55자 (상한 54자)",
+        "context": "(약물 시대 대응 전환) 제339회 경제도시위 심사 당부를 반영해 근력 보존 중심으로 방향을 전환함"
+      },
+      {
+        "code": "L_len",
+        "line": 57,
+        "matched": "55자 (상한 54자)",
+        "context": "(분산 인프라 일원화) 대사증후군, 서울체력장, 헬스체크업 간 데이터 단절과 사후관리 공백을 해소함"
+      },
+      {
+        "code": "L_len",
+        "line": 64,
+        "matched": "57자 (상한 54자)",
+        "context": "(사업명칭) 강남 AI 메디헬스센터(가칭) 조성 및 통합 운영 (민선9기 공약 및 제9기 지역보건계획)"
+      },
+      {
+        "code": "L_len",
+        "line": 65,
+        "matched": "62자 (상한 54자)",
+        "context": "(사업기간) 2026. 7. ~ 2030. 12. (2027~2029 조성 및 정식 개소, 2030 상시 운"
+      },
+      {
+        "code": "L_len",
+        "line": 66,
+        "matched": "64자 (상한 54자)",
+        "context": "(조성위치 및 규모) 강남구보건소(선릉로 668, 대지 3,795.2㎡, 연면적 7,533㎡, 지하 1~지상"
+      },
+      {
+        "code": "L_len",
+        "line": 69,
+        "matched": "55자 (상한 54자)",
+        "context": "(총사업비) 금1,549,256,000원(금일십오억사천구백이십오만육천원) 규모로 중기 재원을 확정함"
+      },
+      {
+        "code": "L_len",
+        "line": 70,
+        "matched": "63자 (상한 54자)",
+        "context": "2027~2029 3개년 소계는 금1,319,256,000원, 2030년 지속 운영비는 금230,000,00"
+      },
+      {
+        "code": "L_len",
+        "line": 71,
+        "matched": "59자 (상한 54자)",
+        "context": "조성비는 약 8.80억원(27년 0.60억, 28년 7.20억, 29~30년 고도화 1.00억)으로 배분함"
+      },
+      {
+        "code": "L_len",
+        "line": 75,
+        "matched": "71자 (상한 54자)",
+        "context": "(기준선 확정) 예결위 지적을 반영해 11. 30. 최종본 및 12. 9. 제9기 지역보건계획(1,549,2"
+      },
+      {
+        "code": "L_len",
+        "line": 85,
+        "matched": "56자 (상한 54자)",
+        "context": "행안부는 2027~2028년 연 1.5조원을 투자해 리모델링 국비 정액지원(100억+α)을 검토 중임"
+      },
+      {
+        "code": "L_len",
+        "line": 86,
+        "matched": "57자 (상한 54자)",
+        "context": "보건행정과는 수요조사서와 유사시설 현황을 12. 16. 제출하고 12. 22. 세종청사 간담회에 참석함"
+      },
+      {
+        "code": "L_len",
+        "line": 91,
+        "matched": "63자 (상한 54자)",
+        "context": "(중기지방재정 수정) 2027년 하반기 ｢2028~2032 중기지방재정계획｣에 1,549,256천원을 전액 "
+      },
+      {
+        "code": "L_len",
+        "line": 92,
+        "matched": "60자 (상한 54자)",
+        "context": "2028년 리모델링 및 스마트짐 인프라(720,000천원)를 포함해 ｢지방재정법｣ 제33조 제11항을 충족함"
+      },
+      {
+        "code": "L_len",
+        "line": 93,
+        "matched": "55자 (상한 54자)",
+        "context": "(투자심사 판정) 현행 15.49억원은 자치구 투자심사 기준(이전재원 포함 20억원) 미만 비대상임"
+      },
+      {
+        "code": "L_len",
+        "line": 94,
+        "matched": "57자 (상한 54자)",
+        "context": "국비 지원 확장이나 2단계 AI 고도화(참고 견적 300,000천원)로 20억원에 근접 시 사전 협의함"
+      },
+      {
+        "code": "L_len",
+        "line": 95,
+        "matched": "64자 (상한 54자)",
+        "context": "기본설계 전 정기심사 기한(1. 15., 4. 15., 7. 15.)과 보건소 건축 제외 범위를 기획예산과와"
+      },
+      {
+        "code": "L_len",
+        "line": 122,
+        "matched": "58자 (상한 54자)",
+        "context": "(대민 홍보 정비 완료) 12. 7. 보도자료와 12. 9. 의회 보고, 강남브리핑에 개편 명칭을 반영함"
+      },
+      {
+        "code": "L_len",
+        "line": 127,
+        "matched": "68자 (상한 54자)",
+        "context": "(기반 재원) 2026년 서울시 특별조정교부금 210,120천원(2차 173,000, 4차 37,120)으로"
+      },
+      {
+        "code": "L_len",
+        "line": 128,
+        "matched": "55자 (상한 54자)",
+        "context": "타 과 문화도시과 150,000천원(양재천 수변문화쉼터, 10월 특교)은 별도 사업으로 분리 관리함"
+      },
+      {
+        "code": "L_len",
+        "line": 136,
+        "matched": "64자 (상한 54자)",
+        "context": "(예약 및 안전 기준) 평일 09:00~18:00(점심 12:00~13:00), 일 20명 사전예약제로 무료"
+      },
+      {
+        "code": "L_len",
+        "line": 138,
+        "matched": "56자 (상한 54자)",
+        "context": "혈압 160/100mmHg 초과 시 측정을 제한하고 CPR, AED 응급대응 교육을 연 1회 정례화함"
+      },
+      {
+        "code": "L_len",
+        "line": 146,
+        "matched": "55자 (상한 54자)",
+        "context": "기간제 건강운동관리사 2명(101-04): 서울체력장 상주 측정, 1:1 운동처방 및 사후관리 연계"
+      },
+      {
+        "code": "L_multi",
+        "line": 160,
+        "matched": "2문장 (상한 1문장)",
+        "context": "(사전타당성 완료) 2026. 9.~10. 스마트정보과 정보화사업 사전타당성 심의를 원안 통과함."
+      },
+      {
+        "code": "L_len",
+        "line": 161,
+        "matched": "63자 (상한 54자)",
+        "context": "(1단계 구축 범위) 2027년은 기준 기반(Rule-set) 건강 및 체력 데이터 연동(2.6 M/M)에 "
+      },
+      {
+        "code": "L_len",
+        "line": 162,
+        "matched": "60자 (상한 54자)",
+        "context": "업무 분석 및 설계(ITPM 0.5 M/M), ② 기준 기반 맞춤 운동처방 알고리즘(응용SW 1.1 M/M)"
+      },
+      {
+        "code": "L_len",
+        "line": 163,
+        "matched": "65자 (상한 54자)",
+        "context": "모바일 웹 및 키오스크 UI/UX(0.4 M/M), ④ 측정장비 연동 및 내부망 DB 구축(시스템SW 0.6"
+      },
+      {
+        "code": "L_len",
+        "line": 164,
+        "matched": "65자 (상한 54자)",
+        "context": "(2단계 참고 견적 격리) 외부 대학 참고 견적(SGA100, 금300,000천원, 54 M/M)은 1단계에"
+      },
+      {
+        "code": "L_len",
+        "line": 169,
+        "matched": "66자 (상한 54자)",
+        "context": "(추정가격 및 계약) 총액 54,997,000원(추정가격 49,997,272원, 부가세 4,999,728원)"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-11T08:45:53.902Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\scratch\\draft_2027_medihealth_master_plan.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 2,
+    "eventType": "retry_block",
+    "forcedPass": false,
+    "valid": false,
+    "score": 84,
+    "violationCount": 2,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 152,
+        "matched": "56자 (상한 54자)",
+        "context": "질병관리과<br>대사증후군(239,490)<br>지역건강(97,271)<br>당뇨안심(109,837)"
+      },
+      {
+        "code": "L_multi",
+        "line": 160,
+        "matched": "2문장 (상한 1문장)",
+        "context": "(타당성 완료) 2026. 9.~10. 정보화사업 사전타당성 심의를 원안 통과함."
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-11T08:47:11.726Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\scratch\\draft_2027_medihealth_master_plan.md",
+    "mode": "official",
+    "toolName": "write_file",
+    "attempt": 3,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T08:48:55.113Z",
+    "filePath": "D:\\Desktop\\2027_강남_AI_메디헬스센터_조성_및_운영_종합계획 초안.hwpx",
+    "mode": "official",
+    "toolName": "Stop",
+    "attempt": 1,
+    "eventType": "stop_audit",
+    "forcedPass": false,
+    "valid": false,
+    "score": 76,
+    "violationCount": 3,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 10,
+        "matched": "66자 (상한 54자)",
+        "context": "「측정, AI 처방, 사후관리 연계 공공 헬스케어 전환」 강남 AI 메디헬스센터 조성 및 2027년 통합 운"
+      },
+      {
+        "code": "L_multi",
+        "line": 474,
+        "matched": "2문장 (상한 1문장)",
+        "context": "비고 (12. 9.~11. 확정 내역)"
+      },
+      {
+        "code": "L_multi",
+        "line": 558,
+        "matched": "2문장 (상한 1문장)",
+        "context": "제339회 예결위 계수조정(12. 11., 12. 14.) 및 본회의 결과를 최종본에 반영함. 끝."
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-11T08:50:09.066Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\scratch\\draft_2027_medihealth_master_plan.md",
+    "mode": "official",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T08:51:35.760Z",
+    "filePath": "D:\\Desktop\\2027_강남_AI_메디헬스센터_조성_및_운영_종합계획 초안.hwpx",
+    "mode": "official",
+    "toolName": "Stop",
+    "attempt": 1,
+    "eventType": "stop_audit",
+    "forcedPass": false,
+    "valid": false,
+    "score": 76,
+    "violationCount": 3,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 10,
+        "matched": "66자 (상한 54자)",
+        "context": "「측정, AI 처방, 사후관리 연계 공공 헬스케어 전환」 강남 AI 메디헬스센터 조성 및 2027년 통합 운"
+      },
+      {
+        "code": "L_multi",
+        "line": 474,
+        "matched": "2문장 (상한 1문장)",
+        "context": "비고 (12. 9.~11. 확정 내역)"
+      },
+      {
+        "code": "L_multi",
+        "line": 558,
+        "matched": "2문장 (상한 1문장)",
+        "context": "제339회 예결위 계수조정(12. 11., 12. 14.) 및 본회의 결과를 최종본에 반영함. 끝."
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-11T09:02:04.743Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\scratch\\draft_2027_medihealth_master_plan.md",
+    "mode": "official",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-11T09:03:47.805Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\scratch\\draft_2027_medihealth_master_plan.md",
+    "mode": "official",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  },
+  {
+    "timestamp": "2026-12-14T00:37:56.341Z",
+    "filePath": "D:\\Desktop\\2026_서울체력장_강남센터_개소식_청장님_원페이퍼_20261214_수정.hwpx",
+    "mode": "official",
+    "toolName": "Stop",
+    "attempt": 1,
+    "eventType": "stop_audit",
+    "forcedPass": false,
+    "valid": false,
+    "score": 60,
+    "violationCount": 5,
+    "violations": [
+      {
+        "code": "L_len",
+        "line": 3,
+        "matched": "81자 (상한 54자)",
+        "context": "과학적 체력 측정과 맞춤형 운동처방을 지원하는「서울체력장 강남센터」의 정식 개소 알림 및 건강생활 실천 분위"
+      },
+      {
+        "code": "L_dot",
+        "line": 10,
+        "matched": "· (1회)",
+        "context": "구청장 · 내빈"
+      },
+      {
+        "code": "L_dot",
+        "line": 20,
+        "matched": "· (1회)",
+        "context": "측정실·상담실"
+      },
+      {
+        "code": "L_dot",
+        "line": 22,
+        "matched": "· (1회)",
+        "context": "현판 제막 · 기념촬영"
+      },
+      {
+        "code": "L_dot",
+        "line": 24,
+        "matched": "· (1회)",
+        "context": "강남센터 안내·접수 공간 (보건소 3층)"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-14T02:23:14.461Z",
+    "filePath": "d:\\Desktop\\PORTFOLIO\\PORTFOLIO - VITAL\\PORTFOLIO VITAL - Engineering Report.md",
+    "mode": "tech",
+    "toolName": "edit_file",
+    "attempt": 1,
+    "eventType": "final",
+    "forcedPass": false,
+    "valid": true,
+    "score": 100,
+    "violationCount": 0,
+    "violations": []
+  }
+]

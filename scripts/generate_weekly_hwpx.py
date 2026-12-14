@@ -24,6 +24,8 @@ import shutil
 import zipfile
 import xml.etree.ElementTree as ET
 import struct
+import subprocess
+import tempfile
 import json
 import argparse
 from datetime import datetime, timedelta
@@ -634,6 +636,75 @@ def verify_weekly_hwpx_no_overlap(hwpx_path, raise_on_error=True):
     }
 
 
+def audit_weekly_report_style(report_data, strict=False):
+    """Run RWSE v2.0 official-mode style audit on weekly report items prior to HWPX build."""
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    evaluator_js = os.path.join(repo_root, 'scripts', 'rsi_evaluator.js')
+    if not os.path.exists(evaluator_js):
+        return True
+    lines = []
+    for item in (report_data.get('items') or []):
+        for c in (item.get('contents') or []):
+            if c and str(c).strip():
+                lines.append(f"- {str(c).strip()}")
+    if not lines:
+        return True
+
+    tmp_md = None
+    try:
+        fd, tmp_md = tempfile.mkstemp(prefix='vital_weekly_rwse_', suffix='.md')
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+        proc = subprocess.run(
+            ['node', evaluator_js, '--style', tmp_md, '--mode', 'official', '--json'],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            cwd=repo_root,
+            timeout=15,
+        )
+        raw_out = (proc.stdout or '').strip()
+        parsed = json.loads(raw_out) if raw_out.startswith('{') else None
+        if parsed and not parsed.get('valid', True):
+            tag = 'RWSE WEEKLY STYLE GATE BLOCKED' if strict else 'RWSE WEEKLY STYLE WARN'
+            print(f"[{tag}] {parsed.get('violationCount', 0)} violation(s) detected:")
+            for v in (parsed.get('violations') or [])[:10]:
+                print(f"  - L{v.get('line')} [{v.get('code')}] {v.get('matched')} -> {v.get('suggestion')}")
+            if strict:
+                return False
+        return True
+    except Exception:
+        return True
+    finally:
+        if tmp_md and os.path.exists(tmp_md):
+            try:
+                os.remove(tmp_md)
+            except OSError:
+                pass
+
+
+def record_weekly_hwpx_snapshot(output_path):
+    """Register generated weekly HWPX snapshot for post-edit diff learning."""
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    learner_js = os.path.join(repo_root, 'scripts', 'style-learn.js')
+    base_name = os.path.basename(output_path).lower()
+    if base_name.startswith('test_weekly_') or not os.path.exists(learner_js) or not os.path.exists(output_path):
+        return
+    try:
+        subprocess.run(
+            ['node', learner_js, '--snapshot', os.path.abspath(output_path), '--mode', 'official'],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            cwd=repo_root,
+            timeout=15,
+        )
+    except Exception:
+        pass
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate Weekly Report HWPX Document")
     parser.add_argument('--date', type=str, default=None, help="Reference date (YYYY-MM-DD)")
@@ -642,6 +713,8 @@ def main():
     parser.add_argument('--output', type=str, default=None, help="Output HWPX file path")
     parser.add_argument('--department', type=str, default='보건행정과', help="Department name")
     parser.add_argument('--team', type=str, default='건강증진팀장 김지영', help="Team leader title")
+    parser.add_argument('--strict-style', action='store_true', help="Abort weekly HWPX build if RWSE official style violations exist")
+    parser.add_argument('--no-snapshot', action='store_true', help="Skip recording the output weekly HWPX snapshot")
     args = parser.parse_args()
 
     dates = compute_wednesday_dates(args.date)
@@ -695,7 +768,12 @@ def main():
             ],
         }
 
+    if not audit_weekly_report_style(report_data, strict=args.strict_style):
+        sys.exit(1)
+
     build_weekly_hwpx(template_p, output_p, report_data)
+    if not args.no_snapshot:
+        record_weekly_hwpx_snapshot(output_p)
 
 
 if __name__ == '__main__':

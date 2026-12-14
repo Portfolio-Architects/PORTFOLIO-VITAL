@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "summary": {
+    "latestGeneration": 0,
+    "totalCommitted": 0,
+    "totalAutoApplied": 0,
+    "totalRollbacks": 0,
+    "consecutiveRollbacks": 0,
+    "lastEvolutionAt": null
+  },
+  "generations": []
+}

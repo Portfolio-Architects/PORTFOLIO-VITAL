@@ -1,0 +1,182 @@
+[
+  {
+    "id": "RWSE-POS-01",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Concise Official Bullet",
+    "text": "## ▣ 사업 개요\n- 2026. 9. 14. 기준 예산을 편성함.\n- 총사업비는 금50,000,000원임."
+  },
+  {
+    "id": "RWSE-POS-02",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Whitelisted Middle-Dot Pairs",
+    "text": "- 시·도 보조금과 구비 예산을 구분 편성함.\n- 1·2차 점검 및 사전·사후 평가를 완료함."
+  },
+  {
+    "id": "RWSE-POS-03",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Inline Style Ignore Tag for Legal Quote",
+    "text": "<!-- style-ignore-next-line -->\n- 제11조에 따라 매우 긴 법령 원문을 인용하며 기획·운영·평가를 그대로 표기함."
+  },
+  {
+    "id": "RWSE-POS-04",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Block Style Ignore Tag",
+    "text": "<!-- style-ignore-start -->\n- 법령 원문 블록 내 매우 긴 문장과 가운데점·연속·표기를 보존함.\n<!-- style-ignore-end -->\n- 후속 조치를 14일 이내 보고함."
+  },
+  {
+    "id": "RWSE-POS-05",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Dates, Numbers, and Administrative Punctuation",
+    "text": "- 기간은 2026. 9. 14.~9. 21. 14:00까지임.\n- 산출 비율은 95.5%이며 단가는 12,500원임."
+  },
+  {
+    "id": "RWSE-POS-06",
+    "mode": "tech",
+    "expectValid": true,
+    "category": "Tech Doc with Code Spans and Paths",
+    "text": "- `scripts/rsi_evaluator.js`와 `data/WRITING_STYLE_PROFILE.json`으로 문체를 검증함.\n- 참조: [sync-rules.js](file:///d:/Desktop/PORTFOLIO/PORTFOLIO%20-%20VITAL/scripts/sync-rules.js)"
+  },
+  {
+    "id": "RWSE-POS-07",
+    "mode": "tech",
+    "expectValid": true,
+    "category": "Tech Doc with Single Allowed Parallel Dot",
+    "text": "- 예산·회계 모듈의 정합성을 검증함.\n- 표 셀 내 `foo·bar·baz` 코드는 무시함."
+  },
+  {
+    "id": "RWSE-POS-08",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Compound Word Containing Adverb Substring",
+    "text": "- 직접비와 간접비 항목을 분리 계상함.\n- 정확도 지표를 분기별로 산출함."
+  },
+  {
+    "id": "RWSE-POS-09",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Code Block Ignored Completely",
+    "text": "```bash\n# 매우 적극적으로 기획·운영·평가를 실행하는 주석\necho \"hello\"\n```\n- 스크립트 실행을 완료함."
+  },
+  {
+    "id": "RWSE-POS-10",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Clean Markdown Table",
+    "text": "| 항목 | 금액 |\n|:---|---:|\n| 강사료 | 2,000,000원 |\n| 홍보물 제작 | 1,500,000원 |"
+  },
+  {
+    "id": "RWSE-NEG-01",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_dot"],
+    "category": "Official Middle-Dot Violation",
+    "text": "- 사업 기획·운영을 3월에 착수함."
+  },
+  {
+    "id": "RWSE-NEG-02",
+    "mode": "tech",
+    "expectValid": false,
+    "expectedCodes": ["L_dot"],
+    "category": "Tech Chained Middle-Dot Violation",
+    "text": "- 기획·운영·평가를 일괄 처리함."
+  },
+  {
+    "id": "RWSE-NEG-03",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_adverb"],
+    "category": "Filler Adverb Violation",
+    "text": "- 예산을 매우 효과적으로 집행함."
+  },
+  {
+    "id": "RWSE-NEG-04",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_len"],
+    "category": "Sentence Length Overflow Violation",
+    "text": "- 2026년도 강남구 보건행정과 건강증진팀에서 추진하는 신규 신체활동 활성화 사업의 세부 추진 일정과 예산 집행 계획을 확정함."
+  },
+  {
+    "id": "RWSE-NEG-05",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_cliche"],
+    "category": "AI Cliché Negative-Expansion Framing",
+    "text": "- 이번 사업은 단순히 건강 관리가 아니라 구민 복지 혁신임."
+  },
+  {
+    "id": "RWSE-NEG-06",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_cliche"],
+    "category": "AI Cliché Forced Contrast Framing",
+    "text": "- 과거의 행정이 수기 중심이었다면 지금의 체계는 자동화됨."
+  },
+  {
+    "id": "RWSE-NEG-07",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_multi"],
+    "category": "Multi-Sentence Packed on Single Official Line",
+    "text": "- 사업을 3월에 착수함. 예산은 5월에 정산함."
+  },
+  {
+    "id": "RWSE-NEG-08",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_redundancy"],
+    "category": "Administrative Redundancy & Bureaucratic Fluff",
+    "text": "- 행사 기간 동안 신규 부스를 새로 신설함."
+  },
+  {
+    "id": "RWSE-NEG-09",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_ignore_unclosed"],
+    "category": "Unclosed Ignore Block Guard",
+    "text": "<!-- style-ignore-start -->\n- 예외 구간을 닫지 않고 문서를 종료함."
+  },
+  {
+    "id": "RWSE-NEG-10",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_ling"],
+    "category": "Honorific Register Violation",
+    "text": "- 사업 계획을 보고드립니다."
+  },
+  {
+    "id": "RWSE-POS-11",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Official Hanja Nouns Ending in Yo",
+    "text": "□ 사업 개요\n- 예산 소요 및 사전 검토 필요"
+  },
+  {
+    "id": "RWSE-POS-12",
+    "mode": "official",
+    "expectValid": true,
+    "category": "Compound Administrative Nouns Ending in Yo",
+    "text": "- 2026년 교육 수요 분석 및 불필요 항목 정비"
+  },
+  {
+    "id": "RWSE-NEG-11",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_ling"],
+    "category": "Polite Imperative Ending in Yo",
+    "text": "- 오늘 안에 일정을 확인해 주세요."
+  },
+  {
+    "id": "RWSE-NEG-12",
+    "mode": "official",
+    "expectValid": false,
+    "expectedCodes": ["L_ling"],
+    "category": "Conversational Past Ending in Yo",
+    "text": "- 이번 주 회의 일정을 정리했어요."
+  }
+]

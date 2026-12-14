@@ -48,9 +48,10 @@ next-env.d.ts
 /data/backups/
 /data/.diagnose_cache.json
 
-# agents and scratch (keep .agents/skills/ and core HWPX compiler tracked in VCS)
+# agents and scratch (keep .agents/skills/, .agents/hooks.json, and core HWPX compiler tracked in VCS)
 /.agents/*
 !/.agents/skills/
+!/.agents/hooks.json
 /scratch/*
 !/scratch/generate_new_hwpx.py
 !/scratch/test_hwpx_anti_overlap.py

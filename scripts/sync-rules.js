@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const { evaluateText } = require('./rsi_evaluator');
+const { evaluateText, evaluateStyle, runRwseBenchmarkSuite, runLegacyRsiBenchmarkSuite } = require('./rsi_evaluator');
+const { getRsiHealthSummary } = require('./style-rsi');
 
 const ROOT_DIR = path.join(__dirname, '..');
 const REPORT_PATH = path.join(ROOT_DIR, 'PORTFOLIO VITAL - Engineering Report.md');
@@ -163,9 +164,11 @@ function updateAgentsManifest(milestones) {
   }
 
   const newSectionContent = `${marker}
+<!-- style-ignore-start -->
 - **최신 동기화 일자:** ${today}
 - **동기화된 마일스톤:**
 ${milestoneList ? milestoneList : '- (동기화된 내역 없음)'}
+<!-- style-ignore-end -->
 `;
 
   const markerIndex = agentsContent.indexOf(marker);
@@ -259,6 +262,15 @@ function auditGovernanceAndSkillDocs(rootDir = ROOT_DIR, docPaths = GOVERNANCE_D
       errors.push(`[RSI VIOLATION] ${relPath}: 평어체/규범/사과 배제 위반 ${rsiResult.violationCount}건 (${JSON.stringify(rsiResult.violations)})`);
     }
 
+    const styleResult = evaluateStyle(content, { filePath: absPath, mode: 'tech' });
+    if (styleResult.violationCount > 0) {
+      const sample = styleResult.violations
+        .slice(0, 5)
+        .map((v) => `L${v.line}[${v.code}:${v.matched}]`)
+        .join(', ');
+      errors.push(`[STYLE VIOLATION] ${relPath}: 문체 위반 ${styleResult.violationCount}건 (${sample})`);
+    }
+
     if (GUIDELINE_DOC_PATHS.includes(relPath)) {
       if (!/\s{2}끝\.\s*$/.test(content)) {
         errors.push(`[MISSING KEUT] ${relPath}: 영구 지침 문서 말미 '  끝.' 표기가 누락되었습니다.`);
@@ -293,6 +305,8 @@ function auditGovernanceAndSkillDocs(rootDir = ROOT_DIR, docPaths = GOVERNANCE_D
       puaCount: puaMatches.length,
       doubleBullets: dblBullets.length,
       rsiViolations: rsiResult.violationCount,
+      styleViolations: styleResult.violationCount,
+      middleDotCount: styleResult.metrics.middleDotCount,
     });
   }
 
@@ -337,7 +351,33 @@ function main() {
       process.exit(1);
     }
 
-    console.log(`  ↳ 🛡️  [AUDIT] 10대 거버넌스·스킬·지침 문서 무결성 감사 통과 (PUA 0, 이중불릿 0, RSI 위반 0, 데드링크 0)`);
+    const rwseBench = runRwseBenchmarkSuite({ silent: true });
+    if (!rwseBench.passed) {
+      console.error('❌ [RWSE BENCHMARK ERROR] 골든 문체 벤치마크 회귀 감지:');
+      rwseBench.failures.forEach((f) => console.error(`   - ${f.id} (${f.category}): ${f.reason}`));
+      process.exit(1);
+    }
+
+    const rsiBench = runLegacyRsiBenchmarkSuite({ silent: true });
+    if (!rsiBench.passed) {
+      console.error('❌ [RSI BENCHMARK ERROR] 레거시 평어체 벤치마크 회귀 감지:');
+      rsiBench.failures.forEach((f) => console.error(`   - ${f.id} (${f.category}): ${f.reason}`));
+      process.exit(1);
+    }
+
+    const rsiHealth = getRsiHealthSummary();
+    if (!rsiHealth.schemaValid) {
+      console.error('❌ [RSI PROFILE ERROR] WRITING_STYLE_PROFILE.json 스키마 무결성 실패:');
+      rsiHealth.schemaErrors.forEach((e) => console.error(`   - ${e}`));
+      process.exit(1);
+    }
+    if (rsiHealth.consecutiveRollbacks >= 3) {
+      console.warn(`⚠️  [RSI WARN] 연속 자동 롤백 ${rsiHealth.consecutiveRollbacks}회 누적 — 프로파일 후보 점검 필요.`);
+    }
+
+    console.log(
+      `  ↳ 🛡️  [AUDIT] 10대 거버넌스·스킬·지침 문서 무결성 감사 통과 (PUA 0, 이중불릿 0, RSI 위반 0, 문체 위반 0, 데드링크 0, RWSE ${rwseBench.passCount}/${rwseBench.total}, RSI ${rsiBench.idealPassed}/${rsiBench.total}, RSI Gen=${rsiHealth.generation})`
+    );
     console.log('🎉 AGENTS.md, Engineering Milestones.md 및 10대 문서 감사가 완료되었습니다!');
     console.log(`   -> 대상 파일: ${path.relative(process.cwd(), AGENTS_PATH)}`);
   } catch (err) {

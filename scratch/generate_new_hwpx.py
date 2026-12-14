@@ -6,6 +6,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 import copy
 import struct
+import subprocess
+import json
 import sys
 import argparse
 from datetime import datetime
@@ -73,6 +75,7 @@ HP_CELLADDR = f"{{{NS_MAP['hp']}}}cellAddr"
 HP_CELLSPAN = f"{{{NS_MAP['hp']}}}cellSpan"
 HP_CELLSZ = f"{{{NS_MAP['hp']}}}cellSz"
 HP_CELLMARGIN = f"{{{NS_MAP['hp']}}}cellMargin"
+HP_OUTMARGIN = f"{{{NS_MAP['hp']}}}outMargin"
 HP_LINESEGA = f"{{{NS_MAP['hp']}}}linesegarray"
 HP_LINESEG = f"{{{NS_MAP['hp']}}}lineseg"
 HH_PARAPR = f"{{{NS_MAP['hh']}}}paraPr"
@@ -976,10 +979,11 @@ def heal_section_tables_and_layout(sec_elem, cpr_scale=None, hdr_elem=None, page
 
         sz = tbl.find(f'./{HP_SZ}')
         cur_tbl_h = int(sz.attrib.get('height', '0')) if sz is not None else 0
+        is_prereview_tbl = (len(rows) >= 18 and '사전검토서' in ''.join(tbl.itertext()))
         if tbl_modified or has_row_mismatch or (len(rows) > 1 and cur_tbl_h < sum(row_max_hs)):
             host_p = find_immediate_host_p(tbl)
-            new_tbl_h = sync_table_geometry(host_p, tbl, update_host_lseg=True)
-            if tbl_modified and new_tbl_h > cur_tbl_h:
+            new_tbl_h = sync_table_geometry(host_p, tbl, update_host_lseg=(not is_prereview_tbl))
+            if tbl_modified and new_tbl_h > cur_tbl_h and not is_prereview_tbl:
                 enforce_inline_table_flow(tbl)
             healed_tables.add(tbl)
 
@@ -2085,22 +2089,168 @@ def populate_policy_cover_and_body(root, hdr_root, parsed_md, cpr_scale=None, cl
     )
 
 
-def build_example_style_table_paragraph(proto_tbl_elem, rows_data, tbl_seq, ppr_right_id, cpr_scale=None, cpr_heights=None, ppr_lspacing=None):
+def _clone_header_charpr(hdr_root, base_id, height_hu=None, spacing_val=None):
+    """Clone a <hh:charPr> in header.xml with optional height/spacing override; return new id."""
+    if hdr_root is None:
+        return str(base_id)
+    hh_ns = NS_MAP['hh']
+    cprs = hdr_root.find(f'.//{{{hh_ns}}}charProperties')
+    if cprs is None or len(list(cprs)) == 0:
+        return str(base_id)
+    proto = next((el for el in cprs if el.attrib.get('id') == str(base_id)), list(cprs)[-1])
+    next_id = max(int(el.attrib.get('id', '0')) for el in cprs) + 1
+    new_el = copy.deepcopy(proto)
+    new_el.attrib['id'] = str(next_id)
+    if height_hu is not None:
+        new_el.attrib['height'] = str(int(height_hu))
+    if spacing_val is not None:
+        sp_el = new_el.find(f'./{{{hh_ns}}}spacing')
+        if sp_el is not None:
+            for attr in ('hangul', 'latin', 'hanja', 'japanese', 'other', 'symbol', 'user'):
+                sp_el.attrib[attr] = str(int(spacing_val))
+    cprs.append(new_el)
+    cprs.attrib['itemCnt'] = str(len(list(cprs)))
+    return str(next_id)
+
+
+def _clone_header_parapr(hdr_root, base_id, lspacing=None, prev_hu=None, next_hu=None, align_h=None):
+    """Clone a <hh:paraPr> in header.xml updating both HwpUnitChar <hp:case> and 2x <hp:default>."""
+    if hdr_root is None:
+        return str(base_id)
+    hh_ns = NS_MAP['hh']
+    hc_ns = NS_MAP['hc']
+    hp_ns = NS_MAP['hp']
+    pprs = hdr_root.find(f'.//{{{hh_ns}}}paraProperties')
+    if pprs is None or len(list(pprs)) == 0:
+        return str(base_id)
+    proto = next((el for el in pprs if el.attrib.get('id') == str(base_id)), list(pprs)[-1])
+    next_id = max(int(el.attrib.get('id', '0')) for el in pprs) + 1
+    new_el = copy.deepcopy(proto)
+    new_el.attrib['id'] = str(next_id)
+    if align_h is not None:
+        al = new_el.find(f'./{{{hh_ns}}}align')
+        if al is not None:
+            al.attrib['horizontal'] = align_h
+
+    def _apply_branch(branch, mult):
+        if branch is None:
+            return
+        if lspacing is not None:
+            for ls_el in branch.findall(f'.//{{{hh_ns}}}lineSpacing'):
+                ls_el.attrib['type'] = 'PERCENT'
+                ls_el.attrib['value'] = str(int(lspacing))
+        mg = branch.find(f'.//{{{hh_ns}}}margin')
+        if mg is not None:
+            if prev_hu is not None:
+                pv = mg.find(f'./{{{hc_ns}}}prev')
+                if pv is not None:
+                    pv.attrib['value'] = str(int(round(prev_hu * mult)))
+            if next_hu is not None:
+                nv = mg.find(f'./{{{hc_ns}}}next')
+                if nv is not None:
+                    nv.attrib['value'] = str(int(round(next_hu * mult)))
+
+    sw = new_el.find(f'./{{{hp_ns}}}switch')
+    if sw is not None:
+        _apply_branch(sw.find(f'./{{{hp_ns}}}case'), 1.0)
+        _apply_branch(sw.find(f'./{{{hp_ns}}}default'), 2.0)
+    else:
+        _apply_branch(new_el, 1.0)
+
+    pprs.append(new_el)
+    pprs.attrib['itemCnt'] = str(len(list(pprs)))
+    return str(next_id)
+
+
+def _extract_parapr_margins(hdr_root):
+    """Return dict paraPrID -> (prev_hu, next_hu, lspacing_pct) from HwpUnitChar branch."""
+    out = {}
+    if hdr_root is None:
+        return out
+    hh_ns = NS_MAP['hh']
+    hc_ns = NS_MAP['hc']
+    hp_ns = NS_MAP['hp']
+    for ppr in hdr_root.findall(f'.//{{{hh_ns}}}paraPr'):
+        pid = ppr.attrib.get('id')
+        if not pid:
+            continue
+        sw = ppr.find(f'./{{{hp_ns}}}switch')
+        branch = sw.find(f'./{{{hp_ns}}}case') if sw is not None else ppr
+        if branch is None:
+            branch = ppr
+        prev_v, next_v, lpct = 0, 0, 160
+        mg = branch.find(f'.//{{{hh_ns}}}margin')
+        if mg is not None:
+            pv = mg.find(f'./{{{hc_ns}}}prev')
+            nv = mg.find(f'./{{{hc_ns}}}next')
+            if pv is not None:
+                try:
+                    prev_v = int(pv.attrib.get('value', '0'))
+                except ValueError:
+                    pass
+            if nv is not None:
+                try:
+                    next_v = int(nv.attrib.get('value', '0'))
+                except ValueError:
+                    pass
+        ls = branch.find(f'.//{{{hh_ns}}}lineSpacing')
+        if ls is not None:
+            try:
+                lpct = int(ls.attrib.get('value', '160'))
+            except ValueError:
+                pass
+        out[pid] = (prev_v, next_v, lpct)
+    return out
+
+
+def build_example_style_table_paragraph(
+    proto_tbl_elem,
+    rows_data,
+    tbl_seq,
+    ppr_right_id,
+    cpr_scale=None,
+    cpr_heights=None,
+    ppr_lspacing=None,
+    tbl_styles=None,
+):
     """
     Build a top-level <hp:p> hosting an authentic Gangnam-gu open-sided public-admin <hp:tbl>
     cloned from `D:\\Desktop\\방침서 예시.hwpx` (`#F2F2F2` + `DOUBLE_SLIM 0.7mm` header `bf=21/22/23`,
     first data row `bf=24/25/26`, middle rows `bf=27/97/28`, bottom `0.4mm` row `bf=33/34/35`).
+    Uses full printable width (49,322 HWPUnits) matching canonical rectangular Gangnam-gu policies.
     """
     num_rows = len(rows_data)
     num_cols = max((len(r) for r in rows_data), default=1)
-    total_width = 49108
+    total_width = 49322
+    ts = tbl_styles or {}
+    hdr_cpr = ts.get('hdr_cpr', '35')
+    body_cpr = ts.get('body_cpr', '37')
+    hdr_vs = int(ts.get('hdr_vs', 1050))
+    body_vs = int(ts.get('body_vs', 1000))
+    ppr_center = ts.get('ppr_center', '23')
+    ppr_left = ts.get('ppr_left', '24')
+    ppr_right = ts.get('ppr_right', ppr_right_id)
+    host_ppr = ts.get('host_ppr', '22')
 
+    # Smart column weights using P85 visual line length (split on <br>) so wide text cols never crush
     col_weights = []
     for c_idx in range(num_cols):
-        max_len = max((len(r[c_idx]) if c_idx < len(r) else 2) for r in rows_data)
-        col_weights.append(max(4, min(max_len + 2, 38)))
-    weight_sum = sum(col_weights) or 1
-    min_w = max(3400, total_width // max(num_cols * 3, 4))
+        line_lens = []
+        for r in rows_data:
+            raw = r[c_idx] if c_idx < len(r) else ''
+            segs = [strip_markdown_inline(s) for s in raw.replace('<br/>', '\n').replace('<br>', '\n').split('\n')]
+            for sg in segs:
+                if sg:
+                    vw = sum(1.0 if ord(ch) > 127 else 0.55 for ch in sg)
+                    line_lens.append(vw)
+        if not line_lens:
+            col_weights.append(5.0)
+        else:
+            line_lens.sort()
+            p85 = line_lens[int(0.85 * (len(line_lens) - 1))]
+            col_weights.append(max(4.5, min(p85 + 2.2, 34.0)))
+    weight_sum = sum(col_weights) or 1.0
+    min_w = max(3200, total_width // max(num_cols * 3, 5))
     col_widths = [max(min_w, int(total_width * w / weight_sum)) for w in col_weights]
     scale_factor = total_width / float(sum(col_widths))
     col_widths = [int(w * scale_factor) for w in col_widths]
@@ -2117,6 +2267,12 @@ def build_example_style_table_paragraph(proto_tbl_elem, rows_data, tbl_seq, ppr_
     sz_el = tbl.find(f'./{HP_SZ}')
     if sz_el is not None:
         sz_el.attrib['width'] = str(total_width)
+    om_el = tbl.find(f'./{HP_OUTMARGIN}')
+    if om_el is not None:
+        om_el.attrib['left'] = '141'
+        om_el.attrib['right'] = '141'
+        om_el.attrib['top'] = '110'
+        om_el.attrib['bottom'] = '110'
     enforce_inline_table_flow(tbl)
 
     orig_rows = tbl.findall(f'./{HP_TR}')
@@ -2163,13 +2319,13 @@ def build_example_style_table_paragraph(proto_tbl_elem, rows_data, tbl_seq, ppr_
             csz = tc.find(f'./{HP_CELLSZ}')
             if csz is not None:
                 csz.attrib['width'] = str(col_widths[c_idx])
-                csz.attrib['height'] = '2701' if is_hdr else '2500'
+                csz.attrib['height'] = '1950' if is_hdr else '1550'
             cmarg = tc.find(f'./{HP_CELLMARGIN}')
             if cmarg is not None:
-                cmarg.attrib['left'] = '280'
-                cmarg.attrib['right'] = '280'
-                cmarg.attrib['top'] = '180'
-                cmarg.attrib['bottom'] = '180'
+                cmarg.attrib['left'] = '180'
+                cmarg.attrib['right'] = '180'
+                cmarg.attrib['top'] = '100'
+                cmarg.attrib['bottom'] = '100'
 
             sublist = tc.find(f'./{HP_SUBLIST}')
             if sublist is not None:
@@ -2178,21 +2334,21 @@ def build_example_style_table_paragraph(proto_tbl_elem, rows_data, tbl_seq, ppr_
 
             joined_val = ' '.join(cell_lines).strip()
             if is_hdr:
-                ppr_id = '23'
-                cpr_id = '35'
-                vs_hu = 1200
+                ppr_id = ppr_center
+                cpr_id = hdr_cpr
+                vs_hu = hdr_vs
             elif is_numeric_cell_text(joined_val):
-                ppr_id = ppr_right_id
-                cpr_id = '37'
-                vs_hu = 1100
+                ppr_id = ppr_right
+                cpr_id = body_cpr
+                vs_hu = body_vs
             elif len(joined_val) <= 8 and (c_idx == 0 or c_idx == num_cols - 1):
-                ppr_id = '23'
-                cpr_id = '37'
-                vs_hu = 1100
+                ppr_id = ppr_center
+                cpr_id = body_cpr
+                vs_hu = body_vs
             else:
-                ppr_id = '24'
-                cpr_id = '37'
-                vs_hu = 1100
+                ppr_id = ppr_left
+                cpr_id = body_cpr
+                vs_hu = body_vs
 
             p_container = sublist if sublist is not None else tc
             for old_sp in list(p_container.findall(f'./{HP_P}')):
@@ -2217,20 +2373,20 @@ def build_example_style_table_paragraph(proto_tbl_elem, rows_data, tbl_seq, ppr_
                     'vertsize': str(vs_hu),
                     'textheight': str(vs_hu),
                     'baseline': str(int(vs_hu * 0.85)),
-                    'spacing': str(int(vs_hu * 0.30)),
+                    'spacing': str(int(vs_hu * 0.22)),
                     'horzpos': '0',
-                    'horzsize': str(max(1200, col_widths[c_idx] - 560)),
+                    'horzsize': str(max(1200, col_widths[c_idx] - 360)),
                     'flags': '393216',
                 })
                 p_container.append(sp)
 
-            recalc_tc_linesegs(tc, cpr_scale=cpr_scale, shrink_height=False, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
+            recalc_tc_linesegs(tc, cpr_scale=cpr_scale, shrink_height=True, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
             tr.append(tc)
         tbl.append(tr)
 
     host_p = ET.Element(HP_P, {
         'id': '0',
-        'paraPrIDRef': '22',
+        'paraPrIDRef': host_ppr,
         'styleIDRef': '0',
         'pageBreak': '0',
         'columnBreak': '0',
@@ -2243,16 +2399,322 @@ def build_example_style_table_paragraph(proto_tbl_elem, rows_data, tbl_seq, ppr_
     ET.SubElement(lsa_host, HP_LINESEG, {
         'textpos': '0',
         'vertpos': '0',
-        'vertsize': '2701',
-        'textheight': '2701',
-        'baseline': '2295',
-        'spacing': '400',
+        'vertsize': '2100',
+        'textheight': '2100',
+        'baseline': '1785',
+        'spacing': '0',
         'horzpos': '0',
         'horzsize': '49608',
         'flags': '393216',
     })
     sync_table_geometry(host_p, tbl, update_host_lseg=True)
     return host_p
+
+
+def pack_policy_body_pages(root, hdr_root, start_idx=5, cpr_scale=None, cpr_heights=None, ppr_lspacing=None):
+    """
+    Rectangular Full-Page Packing & Per-Page Vertical Justification for Page 3+ policy body:
+    1. Removes redundant empty spacer <hp:p> nodes (vertical rhythm controlled by paraPr).
+    2. Computes exact Hancom HWP rendered height per paragraph (tables + outMargin + paraPr).
+    3. Groups paragraphs into orphan-free atomic blocks and packs into balanced pages (cap 67,000 hu).
+    4. Balances the final page if under-filled (< 58%) by transferring trailing block(s) from Page N-1.
+    5. Vertically justifies EVERY body page toward 68,400 / 71,436 HWPUnits (95.8% full rectangle)
+       via uniform table-row breathing + stepped paraPr margin/lineSpacing clones in header.xml.
+    """
+    ns = {'hp': NS_MAP['hp']}
+    all_ps = root.findall('./hp:p', ns)
+    if len(all_ps) <= start_idx:
+        return
+
+    # 1. Prune empty spacer paragraphs in body (keep closing `끝.` paragraph!)
+    body_ps = []
+    for idx, p in enumerate(all_ps[start_idx:]):
+        has_tbl = p.find('./hp:run/hp:tbl', ns) is not None
+        has_ctrl = p.find('.//hp:ctrl', ns) is not None
+        txt = extract_p_text(p).strip()
+        if not has_tbl and not has_ctrl and not txt:
+            root.remove(p)
+            continue
+        body_ps.append(p)
+
+    if not body_ps:
+        return
+
+    ppr_margins = _extract_parapr_margins(hdr_root)
+
+    def _p_kind(p):
+        tbl = p.find('./hp:run/hp:tbl', ns)
+        if tbl is not None:
+            rc = int(tbl.attrib.get('rowCnt', '0'))
+            cc = int(tbl.attrib.get('colCnt', '0'))
+            txt = ''.join(tbl.itertext())
+            if rc == 1 and cc == 3 and any(r in txt for r in ROMAN_NUMERALS):
+                return 'ROMAN'
+            if rc == 3 and cc == 1:
+                return 'BANNER'
+            if rc == 1 and cc == 1:
+                return 'SUMMARY'
+            return 'DATA_TBL'
+        txt = extract_p_text(p).strip()
+        if txt.startswith('▢'):
+            return 'H2'
+        if txt.startswith('끝.') or txt == '':
+            return 'END'
+        if txt.startswith('※'):
+            return 'NOTE'
+        if txt.startswith('-'):
+            return 'SUB'
+        return 'ITEM'
+
+    def _measure_p(p):
+        pid = p.attrib.get('paraPrIDRef', '0')
+        prev_v, next_v, lpct = ppr_margins.get(pid, (0, 0, 140))
+        tbl = p.find('./hp:run/hp:tbl', ns)
+        if tbl is not None:
+            sz = tbl.find('./hp:sz', ns)
+            th = int(sz.attrib.get('height', '0')) if sz is not None else 0
+            om = tbl.find('./hp:outMargin', ns)
+            om_v = (int(om.attrib.get('top', '141')) + int(om.attrib.get('bottom', '141'))) if om is not None else 282
+            extra_ls = max(0, int(1000 * (lpct - 100) / 100.0)) if lpct > 100 else 0
+            return th + om_v + prev_v + next_v + extra_ls
+        txt = extract_p_text(p)
+        runs = p.findall('./hp:run', ns)
+        vs = 1400
+        for r in runs:
+            cid = r.attrib.get('charPrIDRef')
+            if cpr_heights and cid in cpr_heights:
+                vs = max(vs, cpr_heights[cid])
+        # Conservative wrap estimation matching Hancom HWP kerning
+        horz = 48600
+        if pid in ('2', '28'):
+            horz = 45600
+        wraps = wrap_text_positions(txt, horz, vs, scale=0.96) if txt.strip() else [0]
+        n_lines = max(1, len(wraps))
+        step_sp = int(round(vs * max(0, lpct - 100) / 100.0))
+        return n_lines * vs + n_lines * step_sp + prev_v + next_v
+
+    # 2. Build atomic blocks so headings + intro items + immediately following tables never split awkwardly
+    blocks = []
+    i = 0
+    n = len(body_ps)
+    RAW_PAGE_CAP = 66800
+    TARGET_JUSTIFY_H = 68400  # 95.8% of 71,436 (3,036 hu anti-spill cushion for Hancom HWP)
+
+    while i < n:
+        k = _p_kind(body_ps[i])
+        if k == 'BANNER':
+            blk = [body_ps[i]]
+            i += 1
+            if i < n and _p_kind(body_ps[i]) == 'SUMMARY':
+                blk.append(body_ps[i])
+                i += 1
+            blocks.append(blk)
+        elif k == 'ROMAN':
+            blk = [body_ps[i]]
+            i += 1
+            if i < n and _p_kind(body_ps[i]) == 'H2':
+                blk.append(body_ps[i])
+                i += 1
+                # Attach lead item(s) and following table if they fit cleanly together
+                while i < n and _p_kind(body_ps[i]) in ('ITEM', 'SUB'):
+                    cand_h = sum(_measure_p(p) for p in blk) + _measure_p(body_ps[i])
+                    if cand_h > RAW_PAGE_CAP - 4000:
+                        break
+                    blk.append(body_ps[i])
+                    i += 1
+                    if _p_kind(body_ps[i - 1]) == 'ITEM':
+                        while i < n and _p_kind(body_ps[i]) == 'SUB':
+                            blk.append(body_ps[i])
+                            i += 1
+                        break
+                if i < n and _p_kind(body_ps[i]) == 'DATA_TBL':
+                    if sum(_measure_p(p) for p in blk) + _measure_p(body_ps[i]) <= RAW_PAGE_CAP:
+                        blk.append(body_ps[i])
+                        i += 1
+            blocks.append(blk)
+        elif k == 'H2':
+            blk = [body_ps[i]]
+            i += 1
+            if i < n and _p_kind(body_ps[i]) in ('ITEM', 'DATA_TBL', 'NOTE'):
+                blk.append(body_ps[i])
+                i += 1
+                while i < n and _p_kind(body_ps[i]) == 'SUB':
+                    blk.append(body_ps[i])
+                    i += 1
+                if i < n and _p_kind(body_ps[i]) == 'DATA_TBL':
+                    if sum(_measure_p(p) for p in blk) + _measure_p(body_ps[i]) <= RAW_PAGE_CAP:
+                        blk.append(body_ps[i])
+                        i += 1
+            blocks.append(blk)
+        elif k == 'ITEM':
+            blk = [body_ps[i]]
+            i += 1
+            while i < n and _p_kind(body_ps[i]) == 'SUB':
+                blk.append(body_ps[i])
+                i += 1
+            blocks.append(blk)
+        elif k == 'NOTE':
+            blk = [body_ps[i]]
+            i += 1
+            if i < n and _p_kind(body_ps[i]) == 'END':
+                blk.append(body_ps[i])
+                i += 1
+            blocks.append(blk)
+        else:
+            blocks.append([body_ps[i]])
+            i += 1
+
+    # 3. Globally Optimal K-Page Dynamic Programming Partitioner (eliminates sparse final page & ragged gaps)
+    blk_hs = [sum(_measure_p(p) for p in blk) for blk in blocks]
+    m = len(blocks)
+    prefix = [0] * (m + 1)
+    for idx_b, bh in enumerate(blk_hs):
+        prefix[idx_b + 1] = prefix[idx_b] + bh
+
+    def _dp_partition(num_pages):
+        INF = 10 ** 18
+        dp = [[INF] * (m + 1) for _ in range(num_pages + 1)]
+        parent = [[-1] * (m + 1) for _ in range(num_pages + 1)]
+        dp[0][0] = 0
+        ideal = min(62000, max(54000, prefix[m] // max(1, num_pages)))
+        for k_pg in range(1, num_pages + 1):
+            for end_i in range(k_pg, m + 1):
+                for start_i in range(k_pg - 1, end_i):
+                    if dp[k_pg - 1][start_i] >= INF:
+                        continue
+                    seg_h = prefix[end_i] - prefix[start_i]
+                    if seg_h > RAW_PAGE_CAP:
+                        continue
+                    # Strongly penalize under-filled pages (< 50,000) so EVERY page fills like a full rectangle
+                    diff = ideal - seg_h
+                    cost = diff * diff + (3 * (52000 - seg_h) ** 2 if seg_h < 52000 else 0)
+                    cand = dp[k_pg - 1][start_i] + cost
+                    if cand < dp[k_pg][end_i]:
+                        dp[k_pg][end_i] = cand
+                        parent[k_pg][end_i] = start_i
+        if dp[num_pages][m] >= INF:
+            return None
+        ranges = []
+        cur_end = m
+        for k_pg in range(num_pages, 0, -1):
+            st = parent[k_pg][cur_end]
+            ranges.append((st, cur_end))
+            cur_end = st
+        ranges.reverse()
+        return [blocks[st:en] for st, en in ranges]
+
+    min_k = max(1, (prefix[m] + RAW_PAGE_CAP - 1) // RAW_PAGE_CAP)
+    pages = None
+    for try_k in range(min_k, min(m, min_k + 6) + 1):
+        res_pgs = _dp_partition(try_k)
+        if res_pgs is not None:
+            pages = res_pgs
+            break
+    if pages is None:
+        # Fallback greedy partition if an oversized single block exceeds RAW_PAGE_CAP
+        pages = []
+        cur_blocks, cur_h = [], 0
+        for blk, bh in zip(blocks, blk_hs):
+            if cur_blocks and (cur_h + bh > RAW_PAGE_CAP):
+                pages.append(cur_blocks)
+                cur_blocks, cur_h = [blk], bh
+            else:
+                cur_blocks.append(blk)
+                cur_h += bh
+        if cur_blocks:
+            pages.append(cur_blocks)
+
+    # 4. Apply explicit page breaks & 2-pass per-page rectangular vertical justification (target 95.8% fill)
+    parapr_cache = {}
+
+    def _get_stepped_parapr(base_pid, add_prev, add_next, bump_ls=0):
+        key = (base_pid, int(add_prev), int(add_next), int(bump_ls))
+        if key in parapr_cache:
+            return parapr_cache[key]
+        orig_prev, orig_next, orig_ls = ppr_margins.get(base_pid, (0, 0, 140))
+        new_ls = min(190, orig_ls + bump_ls) if bump_ls else orig_ls
+        new_pid = _clone_header_parapr(
+            hdr_root,
+            base_pid,
+            lspacing=new_ls,
+            prev_hu=orig_prev + add_prev,
+            next_hu=orig_next + add_next,
+        )
+        ppr_margins[new_pid] = (orig_prev + add_prev, orig_next + add_next, new_ls)
+        if ppr_lspacing is not None:
+            ppr_lspacing[new_pid] = new_ls
+        parapr_cache[key] = new_pid
+        return new_pid
+
+    page_stats = []
+    for pg_idx, pg_blocks in enumerate(pages):
+        pg_ps = [p for blk in pg_blocks for p in blk]
+        for idx_in_pg, p in enumerate(pg_ps):
+            p.attrib['pageBreak'] = '1' if idx_in_pg == 0 else '0'
+
+        cur_pg_h = sum(_measure_p(p) for p in pg_ps)
+        slack = TARGET_JUSTIFY_H - cur_pg_h
+
+        # Step 4A: Expand data-table row heights smoothly across this page (up to 70% of slack, max +900 hu/row)
+        if slack > 500:
+            data_tbls = [
+                (p, p.find('./hp:run/hp:tbl', ns))
+                for p in pg_ps
+                if _p_kind(p) == 'DATA_TBL'
+            ]
+            total_rows = sum(len(t.findall('./hp:tr', ns)) for _, t in data_tbls)
+            if total_rows > 0:
+                tbl_budget = int(slack * 0.72)
+                per_row_add = min(900, tbl_budget // total_rows)
+                if per_row_add >= 30:
+                    for hp_p, tbl in data_tbls:
+                        for tr in tbl.findall('./hp:tr', ns):
+                            for tc in tr.findall('./hp:tc', ns):
+                                csz = tc.find('./hp:cellSz', ns)
+                                if csz is not None:
+                                    csz.attrib['height'] = str(int(csz.attrib.get('height', '1600')) + per_row_add)
+                        sync_table_geometry(hp_p, tbl, update_host_lseg=True)
+                    cur_pg_h = sum(_measure_p(p) for p in pg_ps)
+                    slack = TARGET_JUSTIFY_H - cur_pg_h
+
+        # Step 4B: 2-pass residual vertical justification across paragraphs & tables toward TARGET_JUSTIFY_H (95.5%)
+        for _pass in range(2):
+            cur_pg_h = sum(_measure_p(p) for p in pg_ps)
+            slack = TARGET_JUSTIFY_H - cur_pg_h
+            if slack <= 400:
+                break
+            flex_ps = [p for p in pg_ps if _p_kind(p) not in ('BANNER', 'END')]
+            if not flex_ps:
+                break
+            # Account for is_first skipping top margin (effective slots = len - 0.5)
+            eff_slots = max(1.0, len(flex_ps) - 0.45)
+            per_p_add = min(1350, int(slack / eff_slots))
+            if per_p_add < 30:
+                break
+            for p in flex_ps:
+                kind = _p_kind(p)
+                base_pid = p.attrib.get('paraPrIDRef', '0')
+                is_first = (p is pg_ps[0])
+                if kind in ('ROMAN', 'H2'):
+                    ap = 0 if is_first else int(per_p_add * 0.55)
+                    an = int(per_p_add * (0.95 if is_first else 0.45))
+                    p.attrib['paraPrIDRef'] = _get_stepped_parapr(base_pid, ap, an, bump_ls=0)
+                elif kind in ('DATA_TBL', 'SUMMARY'):
+                    ap = 0 if is_first else int(per_p_add * 0.45)
+                    an = int(per_p_add * (0.95 if is_first else 0.55))
+                    p.attrib['paraPrIDRef'] = _get_stepped_parapr(base_pid, ap, an, bump_ls=0)
+                else:
+                    bump = 15 if (_pass == 0 and per_p_add >= 450) else (10 if (_pass == 0 and per_p_add >= 220) else 0)
+                    rem = max(0, per_p_add - bump * 14)
+                    ap = 0 if is_first else int(rem * 0.45)
+                    an = int(rem * (0.95 if is_first else 0.55))
+                    p.attrib['paraPrIDRef'] = _get_stepped_parapr(base_pid, ap, an, bump_ls=bump)
+        cur_pg_h = sum(_measure_p(p) for p in pg_ps)
+
+        fill_pct = cur_pg_h / 71436.0 * 100.0
+        page_stats.append(f"P{pg_idx + 3}:{cur_pg_h}({fill_pct:.1f}%)")
+
+    print(f"Rectangular Body Page Packing ({len(pages)} body pages): " + " | ".join(page_stats))
 
 
 def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_subtitle=None, cli_date=None, cli_dept=None):
@@ -2272,23 +2734,37 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
         cli_dept=cli_dept,
     )
 
-    # Ensure a right-aligned table cell paraPr exists in header.xml for numeric cells
-    ppr_right_id = '67'
+    # Ensure crisp rectangular typography styles exist in header.xml
+    ppr_right_id = _clone_header_parapr(hdr_root, '24', lspacing=120, prev_hu=0, next_hu=0, align_h='RIGHT')
+    ppr_tbl_left_id = _clone_header_parapr(hdr_root, '24', lspacing=120, prev_hu=0, next_hu=0, align_h='LEFT')
+    ppr_tbl_center_id = _clone_header_parapr(hdr_root, '23', lspacing=120, prev_hu=0, next_hu=0, align_h='CENTER')
+    ppr_tbl_host_id = _clone_header_parapr(hdr_root, '22', lspacing=100, prev_hu=110, next_hu=110, align_h='LEFT')
+    ppr_badge_host_id = _clone_header_parapr(hdr_root, '80', lspacing=100, prev_hu=180, next_hu=90, align_h='LEFT')
+    cpr_tbl_hdr_id = _clone_header_charpr(hdr_root, '35', height_hu=1050, spacing_val=-3)
+    cpr_tbl_body_id = _clone_header_charpr(hdr_root, '37', height_hu=1000, spacing_val=-3)
+
+    # Auto-fit cover/body title font size so title renders cleanly on 1 bold rectangular line
+    title_len_vw = sum(1.0 if ord(ch) > 127 else 0.55 for ch in (meta['title'] or ''))
+    if title_len_vw <= 17.5:
+        cpr_title_id = '19'  # 28pt
+    elif title_len_vw <= 21.0:
+        cpr_title_id = _clone_header_charpr(hdr_root, '19', height_hu=2400, spacing_val=-5)
+    elif title_len_vw <= 25.0:
+        cpr_title_id = _clone_header_charpr(hdr_root, '19', height_hu=2150, spacing_val=-6)
+    else:
+        cpr_title_id = _clone_header_charpr(hdr_root, '19', height_hu=1950, spacing_val=-7)
+
+    tbl_styles = {
+        'hdr_cpr': cpr_tbl_hdr_id,
+        'body_cpr': cpr_tbl_body_id,
+        'hdr_vs': 1050,
+        'body_vs': 1000,
+        'ppr_center': ppr_tbl_center_id,
+        'ppr_left': ppr_tbl_left_id,
+        'ppr_right': ppr_right_id,
+        'host_ppr': ppr_tbl_host_id,
+    }
     if hdr_root is not None:
-        HH_PARAPROPS = f"{{{NS_MAP['hh']}}}paraProperties"
-        HH_ALIGN = f"{{{NS_MAP['hh']}}}align"
-        pprs = hdr_root.find(f'.//{HH_PARAPROPS}')
-        if pprs is not None and len(list(pprs)) > 0:
-            proto_p24 = next((p for p in pprs if p.attrib.get('id') == '24'), list(pprs)[-1])
-            next_pid = max(int(el.attrib.get('id', '0')) for el in pprs) + 1
-            p_right = copy.deepcopy(proto_p24)
-            p_right.attrib['id'] = str(next_pid)
-            al = p_right.find(f'./{HH_ALIGN}')
-            if al is not None:
-                al.attrib['horizontal'] = 'RIGHT'
-            pprs.append(p_right)
-            pprs.attrib['itemCnt'] = str(len(list(pprs)))
-            ppr_right_id = str(next_pid)
         cpr_scale.update(extract_charpr_scale(hdr_root))
 
     cpr_heights = extract_charpr_heights(hdr_root)
@@ -2325,12 +2801,23 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
             if any(ch.tag.split('}')[-1] == 'fieldEnd' for ch in ctrl):
                 closing_field_end_ctrl = copy.deepcopy(ctrl)
 
-    # 1. Update Page 1 Cover (`P000` ~ `P003`)
+    # 1. Update Page 1 Cover (`P000` ~ `P003`) — Compact Approval Grid + Full-Page Bottom-Flush Fit
     if len(top_ps) >= 4:
         # P000: Approval Grid (`TBL[1]`)
         p0_tbls = top_ps[0].findall('./hp:run/hp:tbl', ns)
+        appr_h_actual = 13600
         if len(p0_tbls) >= 2:
             appr_tbl = p0_tbls[1]
+            appr_rows = appr_tbl.findall('./hp:tr', ns)
+            compact_coop = (len(meta['coop_depts']) <= 8 and len(appr_rows) == 19)
+            # When <= 8 cooperating depts, place cleanly in top 4 rows x 2 cols (*협조11..8 & *협조22..19)
+            # and trim completely empty bottom rows R12..R18 so P000 matches compact 12,814~13,600 hu reference!
+            compact_slot_order = ['*협조11', '*협조10', '*협조9', '*협조8', '*협조22', '*협조21', '*협조20', '*협조19']
+            compact_map = {}
+            if compact_coop:
+                for idx_c, s_nm in enumerate(compact_slot_order):
+                    compact_map[s_nm] = meta['coop_depts'][idx_c] if idx_c < len(meta['coop_depts']) else ''
+
             for tc in appr_tbl.findall('.//hp:tc', ns):
                 nm = tc.attrib.get('name', '')
                 sub_p = tc.find('./hp:subList/hp:p', ns)
@@ -2347,12 +2834,45 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                 elif nm == '공개여부':
                     set_p_text(sub_p, meta['disclosure'], char_pr_id='130')
                 elif nm.startswith('*협조'):
-                    m_idx = re.match(r'^\*협조(\d+)$', nm)
-                    slot_num = int(m_idx.group(1)) if m_idx else 99
-                    coop_val = meta['coop_depts'][slot_num - 1] if 1 <= slot_num <= len(meta['coop_depts']) else ''
+                    if compact_coop:
+                        coop_val = compact_map.get(nm, '')
+                    else:
+                        m_idx = re.match(r'^\*협조(\d+)$', nm)
+                        slot_num = int(m_idx.group(1)) if m_idx else 99
+                        coop_val = meta['coop_depts'][slot_num - 1] if 1 <= slot_num <= len(meta['coop_depts']) else ''
                     set_p_text(sub_p, coop_val, char_pr_id='134')
 
+            if compact_coop:
+                # Trim unused rows R12..R18 cleanly (all rowSpan=1) and adjust spanning cells at R06 c3 & R11 c0..c2
+                for tr_rm in appr_rows[12:]:
+                    appr_tbl.remove(tr_rm)
+                for tc in appr_rows[6].findall('./hp:tc', ns):
+                    ca = tc.find('./hp:cellAddr', ns)
+                    if ca is not None and ca.attrib.get('colAddr') == '3':
+                        cs = tc.find('./hp:cellSpan', ns)
+                        cz = tc.find('./hp:cellSz', ns)
+                        if cs is not None:
+                            cs.attrib['rowSpan'] = '6'
+                        if cz is not None:
+                            cz.attrib['height'] = '6221'
+                for tc in appr_rows[11].findall('./hp:tc', ns):
+                    ca = tc.find('./hp:cellAddr', ns)
+                    if ca is not None and ca.attrib.get('colAddr') in ('0', '1', '2'):
+                        cs = tc.find('./hp:cellSpan', ns)
+                        cz = tc.find('./hp:cellSz', ns)
+                        if cs is not None:
+                            cs.attrib['rowSpan'] = '1'
+                        if cz is not None:
+                            cz.attrib['height'] = '766'
+                appr_tbl.attrib['rowCnt'] = '12'
+                reindex_table_rows(appr_tbl)
+
+            for tc in appr_tbl.findall('.//hp:tc', ns):
+                recalc_tc_linesegs(tc, cpr_scale=cpr_scale, shrink_height=False, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
+            appr_h_actual = sync_table_geometry(top_ps[0], appr_tbl, update_host_lseg=False)
+
         # P001: Cover Title Box (`tc[@name="제목"]` + inner 3x1 banner)
+        p1_tbl = top_ps[1].find('./hp:run/hp:tbl', ns)
         title_tc = top_ps[1].find('.//hp:tc[@name="제목"]', ns)
         if title_tc is not None:
             outer_ps = title_tc.findall('./hp:subList/hp:p', ns)
@@ -2369,29 +2889,20 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                         mid_ps = mid_sub.findall('./hp:p', ns) if mid_sub is not None else []
                         if fmt_subtitle and len(mid_ps) >= 2:
                             set_p_text(mid_ps[0], fmt_subtitle, char_pr_id='18')
-                            set_p_text(mid_ps[1], meta['title'], char_pr_id='19')
+                            set_p_text(mid_ps[1], meta['title'], char_pr_id=cpr_title_id)
                         elif mid_ps:
                             keep_p = mid_ps[-1]
                             for extra_p in mid_ps[:-1]:
                                 mid_sub.remove(extra_p)
-                            set_p_text(keep_p, meta['title'], char_pr_id='19')
-
-        # P002: District Emblem (`image1.png`) + Cover Year/Month Date (`25,586` HWPUnits)
-        p2_tbl = top_ps[2].find('./hp:run/hp:tbl', ns)
-        if p2_tbl is not None:
-            p2_sz = p2_tbl.find('./hp:sz', ns)
-            orig_p2_h = int(p2_sz.attrib.get('height', '25586')) if p2_sz is not None else 25586
-            p2_tc = p2_tbl.find('./hp:tr/hp:tc', ns)
-            if p2_tc is not None:
-                p2_csz = p2_tc.find('./hp:cellSz', ns)
-                if p2_csz is not None:
-                    p2_csz.attrib['height'] = str(max(int(p2_csz.attrib.get('height', '0')), orig_p2_h))
-                p2_ps = p2_tc.findall('./hp:subList/hp:p', ns)
-                if p2_ps:
-                    set_p_text(p2_ps[-1], meta['cover_date'], char_pr_id='83')
+                            set_p_text(keep_p, meta['title'], char_pr_id=cpr_title_id)
+                        recalc_tc_linesegs(mid_tc, cpr_scale=cpr_scale, shrink_height=True, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
+                sync_table_geometry(outer_ps[-1] if outer_ps else top_ps[1], inner_tbl, update_host_lseg=True)
+            recalc_tc_linesegs(title_tc, cpr_scale=cpr_scale, shrink_height=True, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
+        p1_h_actual = sync_table_geometry(top_ps[1], p1_tbl, update_host_lseg=True) if p1_tbl is not None else 7500
 
         # P003: Agency & Department Footer (`강   남   구` / `(보건행정과)`)
         p3_tbl = top_ps[3].find('./hp:run/hp:tbl', ns)
+        p3_h_actual = 6132
         if p3_tbl is not None:
             p3_rows = p3_tbl.findall('./hp:tr', ns)
             if len(p3_rows) >= 2:
@@ -2402,12 +2913,55 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                         if sub_p is not None:
                             dept_clean = meta['dept'].strip('() ')
                             set_p_text(sub_p, f"({dept_clean})", char_pr_id='85')
+            p3_sz = p3_tbl.find('./hp:sz', ns)
+            if p3_sz is not None:
+                p3_h_actual = int(p3_sz.attrib.get('height', '6132'))
+
+        # P002: District Emblem (`image1.png`) + Cover Year/Month Date — Dynamically sized so Page 1 = 97.5% full rectangle!
+        # Account for real Hancom HWP outMargins + paraPr spacings on P000(ppr63:200%), P001(ppr48:160%), P002(ppr50:160%), P003
+        p2_tbl = top_ps[2].find('./hp:run/hp:tbl', ns)
+        if p2_tbl is not None:
+            # Estimate real Hancom HWP rendered vertical budget for P000 + P001 + P003
+            p0_rendered = (1568 + 280 + 1200) + (appr_h_actual + 276 + 1200)
+            p1_rendered = p1_h_actual + 280 + 800
+            p3_rendered = p3_h_actual + 276
+            # Target Page 1 bottom at 69,400 / 71,436 (97.2% — flush rectangle with 2,036 hu anti-spill cushion)
+            target_p2_h = max(18500, min(36000, 69400 - p0_rendered - p1_rendered - p3_rendered - 1000))
+            p2_sz = p2_tbl.find('./hp:sz', ns)
+            if p2_sz is not None:
+                p2_sz.attrib['height'] = str(target_p2_h)
+            p2_tc = p2_tbl.find('./hp:tr/hp:tc', ns)
+            if p2_tc is not None:
+                p2_csz = p2_tc.find('./hp:cellSz', ns)
+                if p2_csz is not None:
+                    p2_csz.attrib['height'] = str(target_p2_h)
+                p2_sub = p2_tc.find('./hp:subList', ns)
+                if p2_sub is not None:
+                    p2_sub.attrib['vertAlign'] = 'CENTER'
+                p2_ps = p2_tc.findall('./hp:subList/hp:p', ns)
+                if p2_ps:
+                    set_p_text(p2_ps[-1], meta['cover_date'], char_pr_id='83')
+                recalc_tc_linesegs(p2_tc, cpr_scale=cpr_scale, shrink_height=False, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
+                # Keep cell height locked to exact target_p2_h if content fits inside
+                if p2_csz is not None and int(p2_csz.attrib.get('height', '0')) < target_p2_h:
+                    p2_csz.attrib['height'] = str(target_p2_h)
+            sync_table_geometry(top_ps[2], p2_tbl, update_host_lseg=True)
+            print(f"Page 1 Cover Fit: P0={p0_rendered} + P1={p1_rendered} + P2={target_p2_h + 1000} + P3={p3_rendered} = {p0_rendered + p1_rendered + target_p2_h + 1000 + p3_rendered}/71436 ({(p0_rendered + p1_rendered + target_p2_h + 1000 + p3_rendered)/714.36:.1f}%)")
 
     # 2. Update Page 2 Pre-Review Checklist (`P004`: `【 관련 규정 및 제반사항 사전검토서 】`)
+    # CRITICAL: Preserve treatAsChar="0" (top-of-Page-2 floating anchor, matching canonical template & reference)
+    # so Hancom HWP renders Page 2 as a 98% full rectangle with ZERO blank Page 3!
     if len(top_ps) >= 5:
         p4_tbl = top_ps[4].find('./hp:run/hp:tbl', ns)
         if p4_tbl is not None:
-            enforce_inline_table_flow(p4_tbl)
+            p4_pos = p4_tbl.find('./hp:pos', ns)
+            if p4_pos is not None:
+                p4_pos.attrib['treatAsChar'] = '0'
+                p4_pos.attrib['vertRelTo'] = 'PARA'
+                p4_pos.attrib['horzRelTo'] = 'COLUMN'
+                p4_pos.attrib['vertAlign'] = 'TOP'
+                p4_pos.attrib['vertOffset'] = '0'
+                p4_pos.attrib['horzOffset'] = '0'
             p4_rows = p4_tbl.findall('./hp:tr', ns)
 
             def _find_p4_cell(row_idx, col_addr):
@@ -2463,14 +3017,14 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                         updated_line = re.sub(r'\(\s*○?\s*\)', f'({mark})', sp_t)
                         set_p_text(sp, updated_line)
 
-            # Page-2 Fit Guard: ensure P004 total height stays <= 69,800 HWPUnits so it never spills onto Page 3
-            sync_table_geometry(top_ps[4], p4_tbl, update_host_lseg=True)
+            # Page-2 Full-Rectangle Fit Guard: keep P004 strictly in [69,500, 70,000] HWPUnits (97.3%~98.0%)
+            sync_table_geometry(top_ps[4], p4_tbl, update_host_lseg=False)
             p4_sz = p4_tbl.find('./hp:sz', ns)
             cur_p4_h = int(p4_sz.attrib.get('height', '0')) if p4_sz is not None else 0
-            target_max_p4_h = 69800
-            if cur_p4_h > target_max_p4_h:
-                excess = cur_p4_h - target_max_p4_h
-                for shrink_r in (5, 13, 15, 17, 19, 7, 9, 11):
+            target_p4_h = 69800
+            if cur_p4_h > target_p4_h:
+                excess = cur_p4_h - target_p4_h
+                for shrink_r in (5, 13, 15, 17, 19, 7, 9, 11, 3):
                     if excess <= 0:
                         break
                     ans_tc = _find_p4_cell(shrink_r, 1)
@@ -2480,7 +3034,6 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                     if ans_csz is None:
                         continue
                     old_h = int(ans_csz.attrib.get('height', '0'))
-                    # Compute minimum required content height (linesegs + margins)
                     lsegs = ans_tc.findall('.//hp:lineseg', ns)
                     content_h = sum(int(ls.attrib.get('vertsize', '1000')) + int(ls.attrib.get('spacing', '300')) for ls in lsegs)
                     min_h = max(1800, content_h + 450)
@@ -2488,14 +3041,33 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                     if reducible > 0:
                         cut = min(excess, reducible)
                         ans_csz.attrib['height'] = str(old_h - cut)
-                        # Also adjust paired merged left label cell (row shrink_r - 1, col 0)
                         lbl_tc = _find_p4_cell(shrink_r - 1, 0)
                         if lbl_tc is not None:
                             lbl_csz = lbl_tc.find('./hp:cellSz', ns)
                             if lbl_csz is not None:
                                 lbl_csz.attrib['height'] = str(max(2000, int(lbl_csz.attrib.get('height', '0')) - cut))
                         excess -= cut
-                sync_table_geometry(top_ps[4], p4_tbl, update_host_lseg=True)
+                sync_table_geometry(top_ps[4], p4_tbl, update_host_lseg=False)
+            elif 0 < cur_p4_h < 69200:
+                add_total = target_p4_h - cur_p4_h
+                expand_rows = (3, 5, 7, 9, 11, 13, 15, 17, 19)
+                per_r = add_total // len(expand_rows)
+                rem_r = add_total % len(expand_rows)
+                for idx_e, exp_r in enumerate(expand_rows):
+                    delta = per_r + (1 if idx_e < rem_r else 0)
+                    ans_tc = _find_p4_cell(exp_r, 1)
+                    lbl_tc = _find_p4_cell(exp_r - 1, 0)
+                    if ans_tc is not None:
+                        ans_csz = ans_tc.find('./hp:cellSz', ns)
+                        if ans_csz is not None:
+                            ans_csz.attrib['height'] = str(int(ans_csz.attrib.get('height', '2000')) + delta)
+                    if lbl_tc is not None:
+                        lbl_csz = lbl_tc.find('./hp:cellSz', ns)
+                        if lbl_csz is not None:
+                            lbl_csz.attrib['height'] = str(int(lbl_csz.attrib.get('height', '4000')) + delta)
+                sync_table_geometry(top_ps[4], p4_tbl, update_host_lseg=False)
+            p4_final_h = int(p4_tbl.find('./hp:sz', ns).attrib.get('height', '0'))
+            print(f"Page 2 Pre-Review Fit: {p4_final_h}/71436 ({p4_final_h/714.36:.1f}%, treatAsChar=0)")
 
     # 3. Remove all example festival body paragraphs (`P005` onwards) while keeping `P000`~`P004`
     for old_p in top_ps[5:]:
@@ -2537,9 +3109,14 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
         badge_p = copy.deepcopy(proto_roman_badge_p)
         badge_p.attrib['pageBreak'] = '1' if page_break else '0'
         b_tbl = badge_p.find('./hp:run/hp:tbl', ns)
+        badge_p.attrib['paraPrIDRef'] = ppr_badge_host_id
         if b_tbl is not None:
             b_tbl.attrib['id'] = str(0x74D2FB00 + roman_idx)
             enforce_inline_table_flow(b_tbl)
+            om_b = b_tbl.find('./hp:outMargin', ns)
+            if om_b is not None:
+                om_b.attrib['top'] = '120'
+                om_b.attrib['bottom'] = '120'
             tcs = b_tbl.findall('./hp:tr/hp:tc', ns)
             if len(tcs) >= 3:
                 sp0 = tcs[0].find('./hp:subList/hp:p', ns)
@@ -2548,8 +3125,8 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                 sp2 = tcs[2].find('./hp:subList/hp:p', ns)
                 if sp2 is not None:
                     set_p_text(sp2, clean_sec, char_pr_id='27')
-                # Dynamically widen Col 2 so titles stay on a single line (body table width 49,108 -> max col2 44,800)
-                col2_w = max(13667, min(44800, len(clean_sec) * 2150 + 3000))
+                # Fixed full printable width (49,322 hu = 3407 + 835 + 45080) matching canonical rectangular policy reference
+                col2_w = 45080
                 csz2 = tcs[2].find('./hp:cellSz', ns)
                 if csz2 is not None:
                     csz2.attrib['width'] = str(col2_w)
@@ -2566,11 +3143,20 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
     if proto_body_title_p is not None and meta['title']:
         bt_p = copy.deepcopy(proto_body_title_p)
         bt_p.attrib['pageBreak'] = '1'
+        bt_p.attrib['paraPrIDRef'] = ppr_tbl_host_id
         bt_tbl = bt_p.find('./hp:run/hp:tbl', ns)
         if bt_tbl is not None:
             bt_tbl.attrib['id'] = str(0x74D2FB80)
             enforce_inline_table_flow(bt_tbl)
+            bt_sz = bt_tbl.find('./hp:sz', ns)
+            if bt_sz is not None:
+                bt_sz.attrib['width'] = '49322'
             bt_rows = bt_tbl.findall('./hp:tr', ns)
+            for btr in bt_rows:
+                for btc in btr.findall('./hp:tc', ns):
+                    bcsz = btc.find('./hp:cellSz', ns)
+                    if bcsz is not None:
+                        bcsz.attrib['width'] = '49322'
             if len(bt_rows) >= 2:
                 mid_tc = bt_rows[1].find('./hp:tc', ns)
                 if mid_tc is not None:
@@ -2578,14 +3164,14 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                     mid_ps = mid_sub.findall('./hp:p', ns) if mid_sub is not None else []
                     if fmt_subtitle and len(mid_ps) >= 2:
                         set_p_text(mid_ps[0], fmt_subtitle, char_pr_id='18')
-                        set_p_text(mid_ps[1], meta['title'], char_pr_id='19')
+                        set_p_text(mid_ps[1], meta['title'], char_pr_id=cpr_title_id)
                     elif mid_ps:
                         keep_p = mid_ps[-1]
                         for extra_p in mid_ps[:-1]:
                             mid_sub.remove(extra_p)
-                        set_p_text(keep_p, meta['title'], char_pr_id='19')
+                        set_p_text(keep_p, meta['title'], char_pr_id=cpr_title_id)
             for tc in bt_tbl.findall('.//hp:tc', ns):
-                recalc_tc_linesegs(tc, cpr_scale=cpr_scale, shrink_height=False, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
+                recalc_tc_linesegs(tc, cpr_scale=cpr_scale, shrink_height=True, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
             sync_table_geometry(bt_p, bt_tbl, update_host_lseg=True)
         root.append(bt_p)
         body_started = True
@@ -2593,22 +3179,30 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
     if proto_summary_box_p is not None and meta['purpose']:
         sum_p = copy.deepcopy(proto_summary_box_p)
         sum_p.attrib['pageBreak'] = '0' if body_started else '1'
+        sum_p.attrib['paraPrIDRef'] = ppr_tbl_host_id
         sum_tbl = sum_p.find('./hp:run/hp:tbl', ns)
         if sum_tbl is not None:
             sum_tbl.attrib['id'] = str(0x74D2FB81)
             enforce_inline_table_flow(sum_tbl)
+            sum_sz = sum_tbl.find('./hp:sz', ns)
+            if sum_sz is not None:
+                sum_sz.attrib['width'] = '49322'
             sum_tc = sum_tbl.find('./hp:tr/hp:tc', ns)
             if sum_tc is not None:
+                sum_csz = sum_tc.find('./hp:cellSz', ns)
+                if sum_csz is not None:
+                    sum_csz.attrib['width'] = '49322'
                 sum_sp = sum_tc.find('./hp:subList/hp:p', ns)
                 if sum_sp is not None:
                     for old_ctrl_r in list(sum_sp.findall('./hp:run', ns)):
                         if old_ctrl_r.find('./hp:ctrl', ns) is not None:
                             sum_sp.remove(old_ctrl_r)
                     set_p_text(sum_sp, f" {meta['purpose'].strip()}", char_pr_id='22')
-                recalc_tc_linesegs(sum_tc, cpr_scale=cpr_scale, shrink_height=False, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
+                recalc_tc_linesegs(sum_tc, cpr_scale=cpr_scale, shrink_height=True, cpr_heights=cpr_heights, ppr_lspacing=ppr_lspacing)
+                if sum_csz is not None and int(sum_csz.attrib.get('height', '0')) < 4200:
+                    sum_csz.attrib['height'] = '4200'
                 sync_table_geometry(sum_p, sum_tbl, update_host_lseg=True)
         root.append(sum_p)
-        root.append(_make_example_p([('24', '')], '15', 700, 280, page_break=False))
         body_started = True
         init_spacer = True
     else:
@@ -2626,9 +3220,6 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
             continue
 
         if tag == 'SPACER':
-            if body_started and not prev_was_spacer:
-                root.append(_make_example_p([('32', '')], '20', 700, 280, page_break=False))
-                prev_was_spacer = True
             continue
 
         if tag == 'TABLE':
@@ -2641,6 +3232,7 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
                     cpr_scale=cpr_scale,
                     cpr_heights=cpr_heights,
                     ppr_lspacing=ppr_lspacing,
+                    tbl_styles=tbl_styles,
                 )
                 if not body_started:
                     tbl_p.attrib['pageBreak'] = '1'
@@ -2658,8 +3250,6 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
             has_explicit_end = True
 
         if tag == 'HEADING_1':
-            if body_started and not prev_was_spacer:
-                root.append(_make_example_p([('32', '')], '20', 600, 240, page_break=False))
             badge_node = _make_roman_section_badge(roman_seq, text, page_break=(not body_started))
             root.append(badge_node)
             roman_seq += 1
@@ -2708,6 +3298,16 @@ def populate_from_policy_example(root, hdr_root, parsed_md, cpr_scale=None, cli_
         end_p.append(r_ctrl)
         ensure_linesegarray_last(end_p)
     root.append(end_p)
+
+    # 7. Pack Page 3+ body into crisp rectangular full-bleed pages (95%~97% fill, zero orphan headings)
+    pack_policy_body_pages(
+        root,
+        hdr_root,
+        start_idx=5,
+        cpr_scale=cpr_scale,
+        cpr_heights=cpr_heights,
+        ppr_lspacing=ppr_lspacing,
+    )
 
     print(
         f"Populated Policy Document from '방침서 예시.hwpx' ('{meta['title']}' | Date: {meta['date']} | Dept: {meta['dept']}) — "
@@ -2761,8 +3361,71 @@ def prune_unreferenced_bindata(temp_dir, xml_roots):
     return removed_entries, updated_hpf_bytes
 
 
-def build_new_hwpx(template_path, output_path, md_path, subtitle=None, doc_date=None, dept=None):
+def run_rwse_style_gate(md_path, mode='official'):
+    """Run scripts/rsi_evaluator.js --style on the draft Markdown prior to HWPX build."""
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    evaluator_js = os.path.join(repo_root, 'scripts', 'rsi_evaluator.js')
+    if not os.path.exists(evaluator_js):
+        return True, None
+    try:
+        proc = subprocess.run(
+            ['node', evaluator_js, '--style', os.path.abspath(md_path), '--mode', mode, '--json'],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            cwd=repo_root,
+            timeout=20,
+        )
+        raw_out = (proc.stdout or '').strip()
+        parsed = json.loads(raw_out) if raw_out.startswith('{') else None
+        if proc.returncode != 0 and parsed and not parsed.get('valid', True):
+            print(f"[RWSE STYLE GATE BLOCKED] {md_path} ({parsed.get('violationCount', 0)} violations, mode={mode})")
+            for v in (parsed.get('violations') or [])[:15]:
+                print(f"  - L{v.get('line')} [{v.get('code')}] {v.get('matched')} -> {v.get('suggestion')}")
+            return False, parsed
+        return True, parsed
+    except Exception as style_err:
+        print(f"[RWSE STYLE GATE WARN] Skipped due to runtime error: {style_err}")
+        return True, None
+
+
+def record_hwpx_style_snapshot(output_path):
+    """Register the generated HWPX text snapshot for post-edit diff learning."""
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    learner_js = os.path.join(repo_root, 'scripts', 'style-learn.js')
+    if not os.path.exists(learner_js) or not os.path.exists(output_path):
+        return
+    try:
+        subprocess.run(
+            ['node', learner_js, '--snapshot', os.path.abspath(output_path), '--mode', 'official'],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            cwd=repo_root,
+            timeout=20,
+        )
+    except Exception:
+        pass
+
+
+def build_new_hwpx(
+    template_path,
+    output_path,
+    md_path,
+    subtitle=None,
+    doc_date=None,
+    dept=None,
+    enforce_style_gate=False,
+    record_snapshot=False,
+):
     assert_non_destructive_paths(template_path, output_path)
+    if enforce_style_gate:
+        style_ok, _ = run_rwse_style_gate(md_path, mode='official')
+        if not style_ok:
+            print("Aborting HWPX build due to RWSE style gate violations. Fix the draft or pass --skip-style-gate.")
+            return False
     out_parent = os.path.dirname(os.path.abspath(output_path))
     if out_parent:
         os.makedirs(out_parent, exist_ok=True)
@@ -3104,6 +3767,8 @@ def build_new_hwpx(template_path, output_path, md_path, subtitle=None, doc_date=
         # 11. Run 5-pillar anti-overlap verification gatekeeper
         metrics = verify_hwpx_no_overlap(output_path)
         print(f"Verified 0 overlap defects: {metrics}")
+        if record_snapshot:
+            record_hwpx_style_snapshot(output_path)
         print(f"Successfully built HWPX with 100% identical ZIP headers at: {output_path}")
         return True
 
@@ -3126,6 +3791,8 @@ if __name__ == '__main__':
     parser.add_argument('--subtitle', required=False, default=None, help="Optional cover/body subtitle for policy template")
     parser.add_argument('--date', required=False, default=None, help="Optional registration date (e.g. '2026. 11. 12.') for policy template")
     parser.add_argument('--dept', required=False, default=None, help="Optional department name (defaults to '보건행정과') for policy template")
+    parser.add_argument('--skip-style-gate', action='store_true', help="Bypass RWSE official-document style gate before HWPX build")
+    parser.add_argument('--no-snapshot', action='store_true', help="Skip recording the output HWPX text snapshot for post-edit diff learning")
     args = parser.parse_args()
 
     resolved_template = args.template or (resolve_default_policy_template() if args.policy else None)
@@ -3139,6 +3806,8 @@ if __name__ == '__main__':
         subtitle=args.subtitle,
         doc_date=args.date,
         dept=args.dept,
+        enforce_style_gate=not args.skip_style_gate,
+        record_snapshot=not args.no_snapshot,
     )
     if not ok:
         sys.exit(1)

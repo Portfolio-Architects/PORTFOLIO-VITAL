@@ -258,6 +258,110 @@ function validateFestivalSSOT(schemas = syncSchemas, options = {}) {
   };
 }
 
+function validateRwseRsiIntegrity(options = {}) {
+  const errors = [];
+  const rootDir = options.rootDir || path.resolve(__dirname, '..');
+  const hooksPath = options.hooksPath || path.join(rootDir, '.agents', 'hooks.json');
+  const profilePath = options.profilePath || path.join(rootDir, 'data', 'WRITING_STYLE_PROFILE.json');
+  const evolutionLogPath = options.evolutionLogPath || path.join(rootDir, 'data', 'WRITING_STYLE_EVOLUTION_LOG.json');
+
+  // 1. Verify .agents/hooks.json 4-hook wiring and handler scripts
+  let hooksWired = false;
+  if (!fs.existsSync(hooksPath)) {
+    errors.push({ target: '.agents/hooks.json', error: 'Hooks manifest file is missing.' });
+  } else {
+    try {
+      const hooksJson = JSON.parse(fs.readFileSync(hooksPath, 'utf-8'));
+      const rwseHook = hooksJson['vital-recursive-writing-style'];
+      if (!rwseHook || rwseHook.enabled !== true) {
+        errors.push({ target: '.agents/hooks.json', error: 'vital-recursive-writing-style hook group is missing or disabled.' });
+      } else {
+        const requiredEvents = ['SessionStart', 'PreToolUse', 'PostToolUse', 'Stop'];
+        for (const ev of requiredEvents) {
+          if (!Array.isArray(rwseHook[ev]) || rwseHook[ev].length === 0) {
+            errors.push({ target: `.agents/hooks.json (${ev})`, error: `Required lifecycle hook '${ev}' is not wired.` });
+          }
+        }
+        hooksWired = errors.length === 0;
+      }
+    } catch (err) {
+      errors.push({ target: '.agents/hooks.json', error: `Failed to parse hooks.json: ${err.message}` });
+    }
+  }
+
+  for (const relScript of ['scripts/style-hook.js', 'scripts/style-rsi.js', 'scripts/style-learn.js', 'scripts/rsi_evaluator.js']) {
+    if (!fs.existsSync(path.join(rootDir, relScript))) {
+      errors.push({ target: relScript, error: `Required RWSE RSI module missing: ${relScript}` });
+    }
+  }
+
+  // 2. Verify profile schema, RWSE golden benchmark, legacy RSI benchmark & evolution log
+  const { loadStyleProfile, runRwseBenchmarkSuite, runLegacyRsiBenchmarkSuite } = require('./rsi_evaluator');
+  const { validateStyleProfileIntegrity, getRsiHealthSummary } = require('./style-rsi');
+
+  const profile = loadStyleProfile(profilePath);
+  const schemaCheck = validateStyleProfileIntegrity(profile);
+  if (!schemaCheck.passed) {
+    errors.push({ target: 'data/WRITING_STYLE_PROFILE.json', error: schemaCheck.errors.join(' | ') });
+  }
+
+  let rwseSummary = '0/0';
+  try {
+    const rwseRes = runRwseBenchmarkSuite({ profile, silent: true });
+    rwseSummary = `${rwseRes.passCount}/${rwseRes.total}`;
+    if (!rwseRes.passed) {
+      errors.push({
+        target: 'scripts/benchmark_rwse_dataset.json',
+        error: rwseRes.failures.map((f) => `${f.id}: ${f.reason}`).join(' | '),
+      });
+    }
+  } catch (err) {
+    errors.push({ target: 'scripts/benchmark_rwse_dataset.json', error: err.message });
+  }
+
+  let rsiSummary = '0/0';
+  try {
+    const rsiRes = runLegacyRsiBenchmarkSuite({ profile, silent: true });
+    rsiSummary = `${rsiRes.idealPassed}/${rsiRes.total}`;
+    if (!rsiRes.passed) {
+      errors.push({
+        target: 'scripts/benchmark_rsi_dataset.json',
+        error: rsiRes.failures.map((f) => `${f.id}: ${f.reason}`).join(' | '),
+      });
+    }
+  } catch (err) {
+    errors.push({ target: 'scripts/benchmark_rsi_dataset.json', error: err.message });
+  }
+
+  if (fs.existsSync(evolutionLogPath)) {
+    try {
+      const logJson = JSON.parse(fs.readFileSync(evolutionLogPath, 'utf-8'));
+      if (!logJson || !Array.isArray(logJson.generations)) {
+        errors.push({ target: 'data/WRITING_STYLE_EVOLUTION_LOG.json', error: 'Invalid evolution log structure (generations array required).' });
+      }
+    } catch (err) {
+      errors.push({ target: 'data/WRITING_STYLE_EVOLUTION_LOG.json', error: `Malformed JSON: ${err.message}` });
+    }
+  }
+
+  const health = getRsiHealthSummary({ profilePath, evolutionLogPath });
+
+  return {
+    valid: errors.length === 0,
+    errorCount: errors.length,
+    errors,
+    summary: {
+      hooksWired,
+      rwse: rwseSummary,
+      rsi: rsiSummary,
+      generation: health.generation,
+      totalAutoApplied: health.totalAutoApplied,
+      totalRollbacks: health.totalRollbacks,
+      pendingGlobalSyncCount: health.pendingGlobalSyncCount,
+    },
+  };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const isQuick = args.includes('--quick') || args.includes('--db-only');
@@ -403,6 +507,28 @@ async function main() {
     failedCount++;
   }
 
+  // Step 3-C: RWSE Tiered RSI Integrity & Benchmark Gatekeeper
+  console.log('\n====================================================');
+  console.log('🧬 RWSE RSI Integrity Gate: Checking hooks, profile & benchmarks...');
+  console.log('====================================================');
+  try {
+    const rsiAudit = validateRwseRsiIntegrity();
+    if (rsiAudit.valid) {
+      console.log(
+        `  ↳ ✅ [PASS] RWSE RSI wiring verified (Hooks=4/4, RWSE=${rsiAudit.summary.rwse}, RSI=${rsiAudit.summary.rsi}, Gen=${rsiAudit.summary.generation}, PendingGlobal=${rsiAudit.summary.pendingGlobalSyncCount}).`
+      );
+    } else {
+      console.error(`  ↳ ❌ [HARNESS RWSE-RSI ERROR] Found ${rsiAudit.errorCount} RSI integrity issue(s):`);
+      rsiAudit.errors.forEach((e) => {
+        console.error(`     - [${e.target}] ${e.error}`);
+      });
+      failedCount += rsiAudit.errorCount;
+    }
+  } catch (rsiErr) {
+    console.error('  ↳ ❌ [FAIL] RWSE RSI Integrity Gate error:', rsiErr.message);
+    failedCount++;
+  }
+
   // Step 4: AGENTS.md 및 Engineering Report 마일스톤 자동 동기화
   console.log('\n====================================================');
   console.log('🔄 Sync-Rules: Automatically syncing Manifest milestones...');
@@ -444,6 +570,7 @@ module.exports = {
   buildSheetsToCheck,
   validateSheetRecords,
   validateFestivalSSOT,
+  validateRwseRsiIntegrity,
   SHEETS_TO_CHECK,
   HARNESS_SCHEMAS,
   ENUM_SCHEMAS_TO_CHECK,
