@@ -275,8 +275,15 @@ describe('M2 DOM Virtualization & Tab Switch Stall Empirical Verification', () =
         });
       }
 
+      // Recent group expenditure history is collapsed by default; expand toggle reveals 6 capped rows
+      const historyToggle = screen.getByRole('button', { name: /최근 지출 내역/ });
+      expect(container.querySelectorAll('.w-\\[70px\\].flex-shrink-0').length).toBe(0);
+      act(() => {
+        fireEvent.click(historyToggle);
+      });
+
       // Check visible expenditure rows in history section
-      const showAllBtn = screen.getByText('모두 보기');
+      const showAllBtn = screen.getByRole('button', { name: '전체 80건' });
       expect(showAllBtn).toBeInTheDocument();
 
       // Count rendered entry rows in the expenditure list at the bottom
@@ -284,7 +291,7 @@ describe('M2 DOM Virtualization & Tab Switch Stall Empirical Verification', () =
       console.log(`[EMPIRICAL BENCHMARK] Visible expenditure entries (collapsed list): ${entryRowsBefore}`);
       expect(entryRowsBefore).toBe(6);
 
-      // Click '모두 보기'
+      // Click '전체 80건'
       act(() => {
         fireEvent.click(showAllBtn);
       });

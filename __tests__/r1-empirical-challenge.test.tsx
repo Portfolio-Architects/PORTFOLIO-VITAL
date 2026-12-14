@@ -117,6 +117,7 @@ jest.mock('next/dynamic', () => (func: any) => {
 });
 
 jest.mock('@/components/Sidebar', () => ({
+  ...jest.requireActual('@/components/Sidebar'),
   Sidebar: ({ activeModule, onModuleChange }: any) => (
     <nav data-testid="sidebar">
       <button onClick={() => onModuleChange('dashboard')}>Nav Dashboard</button>

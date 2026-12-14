@@ -318,7 +318,7 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
   }, []);
 
   const activeSubNavItems = useMemo(() => {
-    return DEFAULT_SUB_NAV_MAP[activeModule] ?? DEFAULT_SUB_NAV_MAP.dashboard;
+    return DEFAULT_SUB_NAV_MAP?.[activeModule] ?? DEFAULT_SUB_NAV_MAP?.dashboard ?? [];
   }, [activeModule]);
 
   const activeSubNavId = useMemo(() => {

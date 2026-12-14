@@ -90,11 +90,12 @@ describe('Milestone 5: State Management Unification Suite (P3-C & P3-D)', () => 
         ];
       }
       if (sheet === 'MEETINGS') {
+        const upcomingIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
         return [
           {
             id: 'meet-1',
             title: '주간 전략회의',
-            datetime: '2026-12-01T10:00:00Z',
+            datetime: upcomingIso,
             agenda: '예산 심의',
             notes: '특이사항 없음',
             attendees: ['팀장님', '실무관'],

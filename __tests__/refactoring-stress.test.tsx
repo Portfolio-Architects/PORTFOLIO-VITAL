@@ -66,6 +66,7 @@ jest.mock('@/lib/sheets-api', () => ({
 
 // Mock the Sidebar component to avoid rendering its internals
 jest.mock('@/components/Sidebar', () => ({
+  ...jest.requireActual('@/components/Sidebar'),
   Sidebar: () => <div data-testid="sidebar" />
 }));
 
