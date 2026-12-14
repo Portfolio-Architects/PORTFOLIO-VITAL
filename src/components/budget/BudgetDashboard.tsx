@@ -1,29 +1,21 @@
 'use client';
 
-import React, { useState, useCallback, useMemo, useRef, useContext } from 'react';
+import React, { useState, useCallback, useMemo, useContext } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
-import { BudgetCategory, BudgetEntry, SimulationEntry } from '@/types';
-import { useBudgetFilters } from '@/hooks/useBudgetFilters';
+import { BudgetCategory, BudgetEntry, SimulationEntry, BudgetFocusTarget } from '@/types';
+import { useBudgetFilters, BudgetQuickFilter } from '@/hooks/useBudgetFilters';
 import { useBudget, CategoryStats } from '@/hooks/useBudget';
 import { useBudgetSimulator, UseBudgetSimulatorReturn } from '@/hooks/useBudgetSimulator';
-import { Card } from '@/components/ui/card';
+import { buildBudgetEquationModel } from '@/lib/budget/budget-equation';
 import { SegmentedTabs, SegmentedTabItem } from '@/components/ui/segmented-tabs';
+import { BudgetScopeNavigator, BudgetScopeSelection } from './ui/BudgetScopeNavigator';
+import { BudgetAccountingPanel } from './ui/BudgetAccountingPanel';
 import {
   RefreshCw,
-  Search,
   FilePlus2,
-  CircleDollarSign,
-  Wallet,
-  Receipt,
-  ShieldCheck,
   ShieldAlert,
-  CheckCircle2,
-  TrendingUp,
   CalendarPlus,
 } from 'lucide-react';
-import { MultiSelectDropdown } from './ui/MultiSelectDropdown';
-import { PolicyGroupCard } from './ui/PolicyGroupCard';
-import { useVirtualList } from '@/hooks/useVirtualList';
 import dynamic from 'next/dynamic';
 
 const CategoryEditModal = dynamic(
@@ -51,19 +43,13 @@ const DailyExpenseStatModal = dynamic(
   { ssr: false }
 );
 
-const SimulationBurnUpChart = dynamic(
-  () => import('./ui/SimulationBurnUpChart').then((mod) => mod.SimulationBurnUpChart),
-  {
-    ssr: false,
-    loading: () => <div className="h-[280px] bg-slate-100/80 rounded-xl animate-pulse border border-slate-200/70" />,
-  }
-);
-
 const SimulationResultTable = dynamic(
   () => import('./ui/SimulationResultTable').then((mod) => mod.SimulationResultTable),
   {
     ssr: false,
-    loading: () => <div className="h-64 bg-slate-100/80 rounded-xl animate-pulse border border-slate-200/70" />,
+    loading: () => (
+      <div className="h-64 bg-slate-100/80 rounded-[2px] animate-pulse border border-slate-200/70" />
+    ),
   }
 );
 
@@ -78,6 +64,7 @@ const SimulationSettleModal = dynamic(
 );
 
 export type BudgetSubView = 'categories' | 'plan';
+export type { BudgetQuickFilter };
 
 export interface BudgetDashboardProps {
   categories?: BudgetCategory[];
@@ -89,7 +76,10 @@ export interface BudgetDashboardProps {
   addEntry?: (entry: Omit<BudgetEntry, 'id'>) => void;
   updateEntry?: (id: string, updates: Partial<BudgetEntry>) => void;
   deleteEntry?: (id: string) => void;
-  batchUpdateEntries?: (ids: string[] | Array<{ id: string; [key: string]: any }>, updates?: Partial<BudgetEntry>) => void;
+  batchUpdateEntries?: (
+    ids: string[] | Array<{ id: string; [key: string]: any }>,
+    updates?: Partial<BudgetEntry>
+  ) => void;
   batchDeleteEntries?: (ids: string[]) => void;
   batchSettleEntries?: (ids: string[], status: 'SETTLED' | 'PENDING' | 'REJECTED') => void;
   getCategoryStats?: (id: string, excludePlanned?: boolean) => CategoryStats | null;
@@ -106,11 +96,13 @@ export interface BudgetDashboardProps {
   initialSubView?: BudgetSubView;
   initialShowBurnUp?: boolean;
   focusSeq?: number;
+  focusTarget?: BudgetFocusTarget | null;
+  onSubViewChange?: (subView: BudgetSubView) => void;
   simHook?: UseBudgetSimulatorReturn;
 }
 
 function formatN(n: number) {
-  return n.toLocaleString('ko-KR');
+  return Math.round(n).toLocaleString('ko-KR');
 }
 
 interface BudgetDashboardInnerProps extends BudgetDashboardProps {
@@ -131,15 +123,22 @@ function BudgetDashboardInner({
   batchSettleEntries: propBatchSettleEntries,
   getCategoryStats: propGetCategoryStats,
   initialSubView = 'categories',
-  initialShowBurnUp = false,
   focusSeq = 0,
+  focusTarget = null,
+  onSubViewChange,
   budgetHook: hook,
   simHook,
 }: BudgetDashboardInnerProps) {
   const hookCategories = hook?.categories;
   const hookEntries = hook?.entries;
-  const categories = useMemo(() => propCategories ?? hookCategories ?? [], [propCategories, hookCategories]);
-  const rawBudgetEntries = useMemo(() => propEntries ?? hookEntries ?? [], [propEntries, hookEntries]);
+  const categories = useMemo(
+    () => propCategories ?? hookCategories ?? [],
+    [propCategories, hookCategories]
+  );
+  const rawBudgetEntries = useMemo(
+    () => propEntries ?? hookEntries ?? [],
+    [propEntries, hookEntries]
+  );
   const entries = useMemo(() => {
     if (propEntries) return propEntries;
     const raw = hookEntries ?? [];
@@ -215,19 +214,10 @@ function BudgetDashboardInner({
     [propGetCategoryStats, hookGetCategoryStats]
   );
 
-  // Unified Sub-View & Burn-Up Toggle State (reacts to prop changes AND repeated explicit navigation via focusSeq)
+  // Unified Sub-View & B-1 Scope Selection State
   const [subView, setSubView] = useState<BudgetSubView>(initialSubView);
-  const [showBurnUp, setShowBurnUp] = useState<boolean>(initialShowBurnUp);
-
-  const focusKey = `${initialSubView}:${initialShowBurnUp}:${focusSeq}`;
-  const [prevFocusKey, setPrevFocusKey] = useState<string>(focusKey);
-  if (focusKey !== prevFocusKey) {
-    setPrevFocusKey(focusKey);
-    setSubView(initialSubView);
-    if (initialShowBurnUp) {
-      setShowBurnUp(true);
-    }
-  }
+  const [selection, setSelection] = useState<BudgetScopeSelection>({ level: 'ALL' });
+  const [focusedCategoryId, setFocusedCategoryId] = useState<string | null>(null);
 
   // Budget Modals State
   const [showCatModal, setShowCatModal] = useState(false);
@@ -246,114 +236,181 @@ function BudgetDashboardInner({
   const [editingSimEntry, setEditingSimEntry] = useState<SimulationEntry | null>(null);
   const [settlingSimItem, setSettlingSimItem] = useState<SimulationEntry | null>(null);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-
   const {
     filterPolicy, setFilterPolicy,
     filterUnit, setFilterUnit,
     filterDetail, setFilterDetail,
     filterStat, setFilterStat,
     filterMonth, setFilterMonth,
+    selectedMonthNumber,
+    quickFilter, setQuickFilter,
+    sortMode, setSortMode,
+    includePlanned, setIncludePlanned,
     searchTerm, setSearchTerm,
     deferredSearchTerm,
+    savedFilterNotice,
     handleSaveFilters,
     handleResetFilters,
-    uniquePolicies,
-    unitOptions,
-    detailOptions,
-    statOptions,
     filteredCategoriesTree,
-    groupedByPolicy,
-    filteredStats
   } = useBudgetFilters(categories, entries, getCategoryStats);
 
-  // Simulation Derived State (only active when simHook is wired)
+  // React to explicit navigation / deep-link focusTarget changes (keep sibling projects visible in B-1)
+  const focusKey = `${initialSubView}:${focusSeq}:${focusTarget?.detailedProject || ''}:${focusTarget?.statItem || ''}:${focusTarget?.categoryId || ''}`;
+  const [prevFocusKey, setPrevFocusKey] = useState<string>(() => (focusTarget ? '' : focusKey));
+  if (focusKey !== prevFocusKey) {
+    setPrevFocusKey(focusKey);
+    setSubView(focusTarget?.subView ?? initialSubView);
+    if (focusTarget) {
+      setFilterPolicy([]);
+      setFilterUnit([]);
+      setFilterDetail([]);
+      setFilterStat([]);
+      setFilterMonth('전체');
+      setSearchTerm('');
+      setQuickFilter('all');
+
+      const matched = categories.find((c) => {
+        if (focusTarget.categoryId && c.id === focusTarget.categoryId) return true;
+        if (focusTarget.detailedProject && focusTarget.statItem) {
+          return (
+            (c.detailedProject || c.unitProject || '기타 사업') === focusTarget.detailedProject &&
+            (c.statItem || c.name) === focusTarget.statItem
+          );
+        }
+        return false;
+      });
+
+      if (matched) {
+        setSelection({ level: 'CATEGORY', categoryId: matched.id });
+        setFocusedCategoryId(matched.id);
+      } else if (focusTarget.detailedProject) {
+        setSelection({ level: 'PROJECT', detailedProject: focusTarget.detailedProject });
+        setFocusedCategoryId(null);
+      } else {
+        setSelection({ level: 'ALL' });
+        setFocusedCategoryId(null);
+      }
+    } else if (focusSeq > 0) {
+      setFocusedCategoryId(null);
+    }
+  }
+
+  // Simulation Derived State
   const simEntries = simHook?.entries;
   const projectSummaries = simHook?.projectSummaries;
   const statItemSummaries = simHook?.statItemSummaries;
+
+  const getLockedFallback = useCallback(
+    (categoryId: string) => getCategoryStats(categoryId)?.locked || 0,
+    [getCategoryStats]
+  );
+
+  // Full pre-quickFilter equation model (for quick filter badge counts)
+  const baseEquationModel = useMemo(
+    () =>
+      buildBudgetEquationModel(
+        filteredCategoriesTree,
+        entries,
+        simEntries,
+        includePlanned,
+        getLockedFallback
+      ),
+    [filteredCategoriesTree, entries, simEntries, includePlanned, getLockedFallback]
+  );
+
+  const { plannedCatCount, dailyCatCount, effectiveCategoriesTree } = useMemo(() => {
+    let pCount = 0;
+    let dCount = 0;
+    const filtered: BudgetCategory[] = [];
+
+    for (let i = 0; i < baseEquationModel.categoryList.length; i++) {
+      const item = baseEquationModel.categoryList[i];
+      if (item.hasPlanned) pCount += 1;
+      if (item.hasDailyExpense) dCount += 1;
+
+      if (quickFilter === 'has_planned' && !item.hasPlanned) continue;
+      if (quickFilter === 'has_daily' && !item.hasDailyExpense) continue;
+      filtered.push(item.category);
+    }
+
+    return {
+      plannedCatCount: pCount,
+      dailyCatCount: dCount,
+      effectiveCategoriesTree: quickFilter === 'all' ? filteredCategoriesTree : filtered,
+    };
+  }, [baseEquationModel.categoryList, quickFilter, filteredCategoriesTree]);
+
+  // Effective B-1 equation model after applying quickFilter (0-won identity across ALL/PROJECT/CATEGORY)
+  const equationModel = useMemo(
+    () =>
+      quickFilter === 'all'
+        ? baseEquationModel
+        : buildBudgetEquationModel(
+            effectiveCategoriesTree,
+            entries,
+            simEntries,
+            includePlanned,
+            getLockedFallback
+          ),
+    [
+      quickFilter,
+      baseEquationModel,
+      effectiveCategoriesTree,
+      entries,
+      simEntries,
+      includePlanned,
+      getLockedFallback,
+    ]
+  );
 
   const hasActiveFilters =
     filterPolicy.length > 0 ||
     filterUnit.length > 0 ||
     filterDetail.length > 0 ||
     filterStat.length > 0 ||
+    quickFilter !== 'all' ||
     (Boolean(filterMonth) && filterMonth !== '전체') ||
     Boolean(deferredSearchTerm);
 
-  const { simMetrics, visibleStatItemSummaries, visibleProjectSummaries, visibleSimEntries } = useMemo(() => {
+  const handleResetAllFilters = useCallback(() => {
+    handleResetFilters();
+    setFocusedCategoryId(null);
+    setSelection({ level: 'ALL' });
+  }, [handleResetFilters]);
+
+  // Filtered views for Sub-View 2 (SimulationResultTable)
+  const { visibleStatItemSummaries, visibleProjectSummaries, visibleSimEntries } = useMemo(() => {
     if (!simHook || !statItemSummaries || !simEntries) {
       return {
-        simMetrics: null,
-        visibleStatItemSummaries: [] as typeof statItemSummaries extends Array<infer T> ? T[] : never[],
-        visibleProjectSummaries: [] as typeof projectSummaries extends Array<infer T> ? T[] : never[],
+        visibleStatItemSummaries: [] as NonNullable<typeof statItemSummaries>,
+        visibleProjectSummaries: [] as NonNullable<typeof projectSummaries>,
         visibleSimEntries: [] as SimulationEntry[],
       };
     }
 
     const visibleKeys = new Set<string>();
     const visibleCatIds = new Set<string>();
-    const visibleProjects = new Set<string>();
-    for (let i = 0; i < filteredCategoriesTree.length; i++) {
-      const c = filteredCategoriesTree[i];
+    for (let i = 0; i < effectiveCategoriesTree.length; i++) {
+      const c = effectiveCategoriesTree[i];
       visibleCatIds.add(c.id);
-      const dp = c.detailedProject || '기타';
-      visibleProjects.add(dp);
-      visibleKeys.add(`${dp}::${c.statItem || '일반'}`);
+      visibleKeys.add(`${c.detailedProject || '기타'}::${c.statItem || '일반'}`);
     }
 
     const filteredStatSummaries = hasActiveFilters
       ? statItemSummaries.filter((s) => visibleKeys.has(`${s.detailedProject}::${s.statItem}`))
       : statItemSummaries;
 
-    let actualGeneralRemaining = 0;
-    let actualDailyRemaining = 0;
-    let simGeneral = 0;
-    let simDaily = 0;
-    let simTotal = 0;
-    let simBidSaving = 0;
-    let shortfall = 0;
-    let finalExpectedBalance = 0;
-    let finalDailyRemaining = 0;
+    const filteredSimEntries = hasActiveFilters
+      ? simEntries.filter((e) =>
+          e.categoryId
+            ? visibleCatIds.has(e.categoryId)
+            : visibleKeys.has(`${e.detailedProject || '기타'}::${e.statItem || '일반'}`)
+        )
+      : simEntries;
 
-    for (let i = 0; i < filteredStatSummaries.length; i++) {
-      const s = filteredStatSummaries[i];
-      const locked = s.lockedAmount || 0;
-      actualGeneralRemaining += s.currentRemaining - locked;
-      actualDailyRemaining += s.dailyExpenseRemaining || 0;
-      simGeneral += s.simulatedGeneralExpenditure || 0;
-      simDaily += s.simulatedDailyExpenditure || 0;
-      simTotal += s.simulatedExpenditure || 0;
-      simBidSaving += s.simulatedBidSaving || 0;
-      shortfall += s.dailyExpenseShortfall || 0;
-      finalExpectedBalance += s.finalExpectedBalance - locked;
-      finalDailyRemaining += s.finalDailyExpenseRemaining ?? s.dailyExpenseRemaining ?? 0;
-    }
-
-    const filteredEntries: SimulationEntry[] = [];
-    let activeSimCount = 0;
-    let activeBidSavingCount = 0;
-    for (let i = 0; i < simEntries.length; i++) {
-      const e = simEntries[i];
-      const isMatch = !hasActiveFilters || (
-        e.categoryId
-          ? visibleCatIds.has(e.categoryId)
-          : visibleKeys.has(`${e.detailedProject || '기타'}::${e.statItem || '일반'}`)
-      );
-      if (!isMatch) continue;
-      filteredEntries.push(e);
-      if (e.status !== 'SETTLED') {
-        if (e.actionType === 'bid_saving') {
-          activeBidSavingCount += 1;
-        } else {
-          activeSimCount += 1;
-        }
-      }
-    }
-
-    // Re-aggregate projectSummaries when filters narrow down stat items within a project; reuse raw summaries when unfiltered
-    let filteredProjectSummaries = projectSummaries ?? [];
+    let filteredProjSummaries = projectSummaries ?? [];
     if (hasActiveFilters) {
-      const projMap = new Map<string, (typeof filteredProjectSummaries)[number]>();
+      const projMap = new Map<string, (typeof filteredProjSummaries)[number]>();
       for (let i = 0; i < filteredStatSummaries.length; i++) {
         const item = filteredStatSummaries[i];
         const dp = item.detailedProject;
@@ -385,111 +442,146 @@ function BudgetDashboardInner({
         target.currentSpent += item.currentSpent;
         target.currentRemaining += item.currentRemaining;
         target.simulatedExpenditure += item.simulatedExpenditure;
-        target.simulatedGeneralExpenditure = (target.simulatedGeneralExpenditure || 0) + (item.simulatedGeneralExpenditure || 0);
-        target.simulatedDailyExpenditure = (target.simulatedDailyExpenditure || 0) + (item.simulatedDailyExpenditure || 0);
-        target.simulatedBidSaving = (target.simulatedBidSaving || 0) + (item.simulatedBidSaving || 0);
-        target.dailyExpenseIssued = (target.dailyExpenseIssued || 0) + (item.dailyExpenseIssued || 0);
-        target.dailyExpenseSpent = (target.dailyExpenseSpent || 0) + (item.dailyExpenseSpent || 0);
-        target.dailyExpenseRemaining = (target.dailyExpenseRemaining || 0) + (item.dailyExpenseRemaining || 0);
-        target.dailyExpenseShortfall = (target.dailyExpenseShortfall || 0) + (item.dailyExpenseShortfall || 0);
-        target.finalDailyExpenseRemaining = (target.finalDailyExpenseRemaining || 0) + (item.finalDailyExpenseRemaining || 0);
+        target.simulatedGeneralExpenditure =
+          (target.simulatedGeneralExpenditure || 0) + (item.simulatedGeneralExpenditure || 0);
+        target.simulatedDailyExpenditure =
+          (target.simulatedDailyExpenditure || 0) + (item.simulatedDailyExpenditure || 0);
+        target.simulatedBidSaving =
+          (target.simulatedBidSaving || 0) + (item.simulatedBidSaving || 0);
+        target.dailyExpenseIssued =
+          (target.dailyExpenseIssued || 0) + (item.dailyExpenseIssued || 0);
+        target.dailyExpenseSpent =
+          (target.dailyExpenseSpent || 0) + (item.dailyExpenseSpent || 0);
+        target.dailyExpenseRemaining =
+          (target.dailyExpenseRemaining || 0) + (item.dailyExpenseRemaining || 0);
+        target.dailyExpenseShortfall =
+          (target.dailyExpenseShortfall || 0) + (item.dailyExpenseShortfall || 0);
+        target.finalDailyExpenseRemaining =
+          (target.finalDailyExpenseRemaining || 0) + (item.finalDailyExpenseRemaining || 0);
         target.finalExpectedBalance += item.finalExpectedBalance;
         target.lockedAmount = (target.lockedAmount || 0) + (item.lockedAmount || 0);
       }
-      filteredProjectSummaries = Array.from(projMap.values()).map((target) => ({
-        ...target,
-        executionRate: target.totalBudget > 0
-          ? ((target.currentSpent + target.simulatedExpenditure) / target.totalBudget) * 100
-          : 0,
-        isDeficit: target.finalExpectedBalance < 0,
-        needsAdditionalIssuance: (target.dailyExpenseShortfall || 0) > 0,
-      })).sort((a, b) => a.detailedProject.localeCompare(b.detailedProject));
+      filteredProjSummaries = Array.from(projMap.values())
+        .map((target) => ({
+          ...target,
+          executionRate:
+            target.totalBudget > 0
+              ? ((target.currentSpent + target.simulatedExpenditure) / target.totalBudget) * 100
+              : 0,
+          isDeficit: target.finalExpectedBalance < 0,
+          needsAdditionalIssuance: (target.dailyExpenseShortfall || 0) > 0,
+        }))
+        .sort((a, b) => a.detailedProject.localeCompare(b.detailedProject));
     }
-
-    const actualTotalAvailable = actualGeneralRemaining + actualDailyRemaining;
-    const finalTotalAvailable = finalExpectedBalance + finalDailyRemaining;
 
     return {
-      simMetrics: {
-        actualGeneralRemaining,
-        actualDailyRemaining,
-        simGeneral,
-        simDaily,
-        simTotal,
-        simBidSaving,
-        shortfall,
-        finalExpectedBalance,
-        finalDailyRemaining,
-        actualTotalAvailable,
-        finalTotalAvailable,
-        activeSimCount,
-        activeBidSavingCount,
-      },
       visibleStatItemSummaries: filteredStatSummaries,
-      visibleProjectSummaries: filteredProjectSummaries,
-      visibleSimEntries: filteredEntries,
+      visibleProjectSummaries: filteredProjSummaries,
+      visibleSimEntries: filteredSimEntries,
     };
-  }, [simHook, statItemSummaries, projectSummaries, simEntries, filteredCategoriesTree, hasActiveFilters]);
+  }, [simHook, statItemSummaries, projectSummaries, simEntries, effectiveCategoriesTree, hasActiveFilters]);
 
+  // Header risk & deficit badges unified on budget-equation.ts (zero conflicting rates on same screen)
   const deficitProjectsCount = useMemo(() => {
     let count = 0;
-    for (let i = 0; i < visibleProjectSummaries.length; i++) {
-      if (visibleProjectSummaries[i].isDeficit) count++;
+    for (let i = 0; i < equationModel.projectList.length; i++) {
+      if (equationModel.projectList[i].metrics.isDeficit) count += 1;
     }
     return count;
-  }, [visibleProjectSummaries]);
+  }, [equationModel.projectList]);
 
-  const riskProjects = useMemo(() => {
-    return visibleProjectSummaries.filter((p) => p.executionRate < 70 && p.currentRemaining > 0);
-  }, [visibleProjectSummaries]);
+  const riskProjects = useMemo(
+    () =>
+      equationModel.projectList.filter(
+        (p) => p.metrics.executionRate < 70 && p.metrics.totalRemaining > 0
+      ),
+    [equationModel.projectList]
+  );
 
-  const subViewTabs = useMemo<ReadonlyArray<SegmentedTabItem<BudgetSubView>>>(() => [
-    { id: 'categories', label: '과목별 대조', badgeCount: filteredCategoriesTree.length },
-    { id: 'plan', label: '예정 · 소진 표', badgeCount: (simMetrics?.activeSimCount ?? 0) + (simMetrics?.activeBidSavingCount ?? 0) },
-  ], [filteredCategoriesTree.length, simMetrics?.activeSimCount, simMetrics?.activeBidSavingCount]);
+  const subViewTabs = useMemo<ReadonlyArray<SegmentedTabItem<BudgetSubView>>>(
+    () => [
+      { id: 'categories', label: '과목별 대조', badgeCount: equationModel.categoryList.length },
+      {
+        id: 'plan',
+        label: '예정 · 소진 표',
+        badgeCount:
+          equationModel.all.activePlannedCount + equationModel.all.activeBidSavingCount,
+      },
+    ],
+    [
+      equationModel.categoryList.length,
+      equationModel.all.activePlannedCount,
+      equationModel.all.activeBidSavingCount,
+    ]
+  );
 
   // Budget CRUD Callbacks
-  const handleSaveCategory = useCallback((isEdit: boolean, editCatId: string | null, updates: Partial<BudgetCategory>) => {
-    if (isEdit && editCatId) {
-      updateCategory(editCatId, updates);
-    } else {
-      addCategory(updates as Omit<BudgetCategory, 'id'>);
-    }
-  }, [updateCategory, addCategory]);
+  const handleSaveCategory = useCallback(
+    (isEdit: boolean, editCatId: string | null, updates: Partial<BudgetCategory>) => {
+      if (isEdit && editCatId) {
+        updateCategory(editCatId, updates);
+      } else {
+        addCategory(updates as Omit<BudgetCategory, 'id'>);
+      }
+    },
+    [updateCategory, addCategory]
+  );
 
-  const handleSaveEntry = useCallback((isEdit: boolean, editEntryId: string | null, entryData: Partial<BudgetEntry>) => {
-    if (isEdit && editEntryId) {
-      updateEntry(editEntryId, entryData);
-    } else {
-      addEntry(entryData as BudgetEntry);
-    }
-    if (returnToEntryModal) {
-      setShowEntryModal(true);
-      setReturnToEntryModal(false);
-    }
-  }, [updateEntry, addEntry, returnToEntryModal]);
+  const handleSaveEntry = useCallback(
+    (isEdit: boolean, editEntryId: string | null, entryData: Partial<BudgetEntry>) => {
+      if (isEdit && editEntryId) {
+        updateEntry(editEntryId, entryData);
+      } else {
+        addEntry(entryData as BudgetEntry);
+      }
+      if (returnToEntryModal) {
+        setShowEntryModal(true);
+        setReturnToEntryModal(false);
+      }
+    },
+    [updateEntry, addEntry, returnToEntryModal]
+  );
 
-  const handleSettleEntry = useCallback((plannedEntryId: string, actualAmount: number) => {
-    const plannedEntry = rawBudgetEntries.find(e => e.id === plannedEntryId);
-    if (!plannedEntry) return;
+  const handleSettleEntry = useCallback(
+    (plannedEntryId: string, actualAmount: number) => {
+      const plannedEntry = rawBudgetEntries.find((e) => e.id === plannedEntryId);
+      if (!plannedEntry) return;
+      updateEntry(plannedEntryId, { isSettled: true });
+      addEntry({
+        categoryId: plannedEntry.categoryId,
+        amount: actualAmount,
+        date: new Date().toISOString().split('T')[0],
+        purpose: `${plannedEntry.purpose} (정산)`,
+        memo: plannedEntry.memo,
+        isPlanned: false,
+        isSettled: false,
+        relatedPlanId: plannedEntryId,
+        actionType: plannedEntry.actionType || 'general',
+        linkedSubItemId: plannedEntry.linkedSubItemId,
+        docRegNum: plannedEntry.docRegNum,
+        executor: plannedEntry.executor,
+        fundingSource: plannedEntry.fundingSource,
+      });
+    },
+    [rawBudgetEntries, updateEntry, addEntry]
+  );
 
-    updateEntry(plannedEntryId, { isSettled: true });
-
-    addEntry({
-      categoryId: plannedEntry.categoryId,
-      amount: actualAmount,
-      date: new Date().toISOString().split('T')[0],
-      purpose: `${plannedEntry.purpose} (정산)`,
-      memo: plannedEntry.memo,
-      isPlanned: false,
-      isSettled: false,
-      relatedPlanId: plannedEntryId,
-      actionType: plannedEntry.actionType || 'general',
-      linkedSubItemId: plannedEntry.linkedSubItemId,
-      docRegNum: plannedEntry.docRegNum,
-      fundingSource: plannedEntry.fundingSource
-    });
-  }, [rawBudgetEntries, updateEntry, addEntry]);
+  const handleSwapCategory = useCallback(
+    (catId: string, dir: -1 | 1) => {
+      for (let i = 0; i < equationModel.projectList.length; i++) {
+        const list = equationModel.projectList[i].categories;
+        const idx = list.findIndex((c) => c.categoryId === catId);
+        if (idx !== -1) {
+          const targetIdx = idx + dir;
+          if (targetIdx < 0 || targetIdx >= list.length) return;
+          updateCategory(list[idx].categoryId, { sortOrder: targetIdx });
+          updateCategory(list[targetIdx].categoryId, { sortOrder: idx });
+          break;
+        }
+      }
+    },
+    [equationModel.projectList, updateCategory]
+  );
 
   const handleAddCategory = useCallback((template?: Partial<BudgetCategory>) => {
     setCatModalInitialData(template || null);
@@ -506,33 +598,42 @@ function BudgetDashboardInner({
     setShowEntryModal(true);
   }, []);
 
+  const handleOpenAddEntryForCategory = useCallback((cat: BudgetCategory) => {
+    setEntryModalInitialData({
+      categoryId: cat.id,
+      actionType: 'general',
+      isPlanned: false,
+    });
+    setShowEntryModal(true);
+  }, []);
+
   const openBatchEdit = useCallback((title: string, cats: BudgetCategory[]) => {
     setBatchCats(cats);
     setBatchTitle(title);
     setShowBatchModal(true);
   }, []);
 
-  const handleApplyBatchEdit = useCallback((updates: Partial<BudgetCategory>, fundingSplits?: { source: string; ratio: string }[]) => {
-    batchCats.forEach(c => {
-      const finalUpdates = { ...updates };
-
-      if (fundingSplits) {
-        const newSplitsArray = fundingSplits.map(br => ({
-          source: br.source || '기타',
-          amount: Math.floor(c.totalBudget * (Number(br.ratio || 0) / 100))
-        }));
-
-        const sumNewSplits = newSplitsArray.reduce((s, a) => s + a.amount, 0);
-        if (newSplitsArray.length > 0 && sumNewSplits !== c.totalBudget) {
-          newSplitsArray[0].amount += (c.totalBudget - sumNewSplits);
+  const handleApplyBatchEdit = useCallback(
+    (updates: Partial<BudgetCategory>, fundingSplits?: { source: string; ratio: string }[]) => {
+      batchCats.forEach((c) => {
+        const finalUpdates = { ...updates };
+        if (fundingSplits) {
+          const newSplitsArray = fundingSplits.map((br) => ({
+            source: br.source || '기타',
+            amount: Math.floor(c.totalBudget * (Number(br.ratio || 0) / 100)),
+          }));
+          const sumNewSplits = newSplitsArray.reduce((s, a) => s + a.amount, 0);
+          if (newSplitsArray.length > 0 && sumNewSplits !== c.totalBudget) {
+            newSplitsArray[0].amount += c.totalBudget - sumNewSplits;
+          }
+          finalUpdates.fundingSplits = newSplitsArray;
         }
-        finalUpdates.fundingSplits = newSplitsArray;
-      }
-
-      updateCategory(c.id, finalUpdates);
-    });
-    setShowBatchModal(false);
-  }, [batchCats, updateCategory]);
+        updateCategory(c.id, finalUpdates);
+      });
+      setShowBatchModal(false);
+    },
+    [batchCats, updateCategory]
+  );
 
   // Integrated Simulation Callbacks
   const handleOpenAddSim = useCallback(() => {
@@ -561,566 +662,265 @@ function BudgetDashboardInner({
     setShowSimInputModal(true);
   }, []);
 
-  const handleOpenSettleSim = useCallback((simId: string) => {
-    const item = simEntries?.find((e) => e.id === simId);
-    if (!item) return;
-    setSettlingSimItem(item);
-  }, [simEntries]);
+  const handleOpenSettleSim = useCallback(
+    (simId: string) => {
+      const item = simEntries?.find((e) => e.id === simId);
+      if (!item) return;
+      setSettlingSimItem(item);
+    },
+    [simEntries]
+  );
 
-  const handleConfirmSettleSim = useCallback(async (simId: string, actualAmount: number, actualDate: string) => {
-    if (!simHook) return false;
-    const result = await simHook.settleEntry(simId, actualAmount, actualDate);
-    if (result !== false) {
-      setSettlingSimItem(null);
-    }
-    return result;
-  }, [simHook]);
+  const handleConfirmSettleSim = useCallback(
+    async (simId: string, actualAmount: number, actualDate: string) => {
+      if (!simHook) return false;
+      const result = await simHook.settleEntry(simId, actualAmount, actualDate);
+      if (result !== false) {
+        setSettlingSimItem(null);
+      }
+      return result;
+    },
+    [simHook]
+  );
 
-  const handleSafeDeleteSim = useCallback((simId: string) => {
-    if (!simHook) return;
-    const target = simEntries?.find((e) => e.id === simId);
-    const label = target ? `'${target.name}' ` : '';
-    if (window.confirm(`${label}지출 예정 항목을 삭제할까요? (실집행 원장은 보존됨)`)) {
-      simHook.deleteEntry(simId);
-    }
-  }, [simHook, simEntries]);
+  const handleSafeDeleteSim = useCallback(
+    (simId: string) => {
+      if (!simHook) return;
+      const target = simEntries?.find((e) => e.id === simId);
+      const label = target ? `'${target.name}' ` : '';
+      if (window.confirm(`${label}지출 예정 항목 삭제 진행 (실집행 원장 보존)`)) {
+        simHook.deleteEntry(simId);
+      }
+    },
+    [simHook, simEntries]
+  );
 
   const handleSafeResetSim = useCallback(() => {
     if (!simHook) return;
-    if (window.confirm('등록된 지출 예정 항목을 모두 초기화할까요? (실집행 원장은 보존됨)')) {
+    if (window.confirm('지출 예정 목록 전체 초기화 진행 (실집행 원장 보존)')) {
       simHook.resetEntries();
     }
   }, [simHook]);
 
   const handleSafeLoadPresetSim = useCallback(() => {
     if (!simHook) return;
-    if (window.confirm('현재 지출 예정 목록을 표준 테스트 프리셋으로 교체할까요? (기존 예정 항목은 덮어쓰기됨)')) {
+    if (window.confirm('표준 테스트 프리셋 교체 진행 (기존 예정 덮어쓰기)')) {
       simHook.loadTestPreset();
     }
   }, [simHook]);
 
-  // Policy groups virtualization
-  const isPolicyVirtualActive = groupedByPolicy.length > 4;
-  const { startIndex, endIndex, topPadding, bottomPadding } = useVirtualList({
-    totalItems: groupedByPolicy.length,
-    itemHeight: 220,
-    overscan: 2,
-    containerRef
-  });
+  const handleSelectScope = useCallback((next: BudgetScopeSelection) => {
+    setSelection(next);
+    if (next.level === 'CATEGORY') {
+      setFocusedCategoryId(next.categoryId);
+    } else {
+      setFocusedCategoryId(null);
+    }
+  }, []);
 
-  const visibleGroupedByPolicy = useMemo(() => {
-    if (!isPolicyVirtualActive) return groupedByPolicy;
-    return groupedByPolicy.slice(startIndex, endIndex);
-  }, [groupedByPolicy, isPolicyVirtualActive, startIndex, endIndex]);
-
-  const hasActiveSim = Boolean(simMetrics && (simMetrics.simTotal > 0 || simMetrics.simBidSaving > 0));
-  const displayGeneralRem = hasActiveSim && simMetrics ? simMetrics.finalExpectedBalance : filteredStats.remaining;
-  const displayDailyRem = hasActiveSim && simMetrics ? simMetrics.finalDailyRemaining : filteredStats.dailyExpenseRemaining;
-  const displayTotalAvailable = hasActiveSim && simMetrics
-    ? simMetrics.finalTotalAvailable
-    : filteredStats.remaining + filteredStats.dailyExpenseRemaining;
-
-  const overallExecRate = filteredStats.totalBudget > 0 ? (filteredStats.totalSpent / filteredStats.totalBudget) * 100 : 0;
-  // 낙찰차액(simBidSaving)은 가용 잔액에서 차감하되 예상 최종 집행률에는 미포함
-  const projectedGeneralSpent = hasActiveSim && simMetrics
-    ? filteredStats.totalBudget - simMetrics.finalExpectedBalance - simMetrics.simBidSaving
-    : filteredStats.totalSpent;
-  const projectedExecRate = filteredStats.totalBudget > 0 ? (projectedGeneralSpent / filteredStats.totalBudget) * 100 : 0;
-  const projectedDeltaRate = Math.max(0, projectedExecRate - overallExecRate);
-  const bidSavingRate = hasActiveSim && simMetrics && filteredStats.totalBudget > 0
-    ? (simMetrics.simBidSaving / filteredStats.totalBudget) * 100
-    : 0;
-  const overallRemRate = filteredStats.totalBudget > 0 ? (displayGeneralRem / filteredStats.totalBudget) * 100 : 0;
-  const realAvailableRemRate = filteredStats.totalBudget > 0 ? (displayTotalAvailable / filteredStats.totalBudget) * 100 : 0;
+  const plannedTotalAmount =
+    equationModel.all.plannedGeneral + equationModel.all.plannedDaily;
 
   return (
-    <div className="space-y-6">
-      {/* Unified Minimalist Top Header Bar */}
+    <div className="space-y-4">
+      {/* Compact 1-Line Header Bar */}
       <div className="flex items-center justify-between flex-wrap gap-3 pt-1">
         <div className="flex items-center flex-wrap gap-2.5">
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">예산 현황</h2>
-          <span className="text-xs sm:text-sm text-slate-400 font-medium">
-            {groupedByPolicy.length}개 정책사업 · {filteredCategoriesTree.length}개 통계목
-            {simMetrics ? ` · ${simMetrics.activeSimCount}건 예정` : ''}
-            {simMetrics && simMetrics.activeBidSavingCount > 0 ? ` · ${simMetrics.activeBidSavingCount}건 유보` : ''}
+          <h2 className="text-xl font-extrabold text-[#253242] tracking-tight">예산 현황</h2>
+          <span className="text-xs sm:text-sm text-[#748396] font-bold font-mono tabular-nums">
+            {equationModel.projectList.length}개 세부사업 · {equationModel.categoryList.length}개 통계목
+            {equationModel.all.activePlannedCount > 0
+              ? ` · ${equationModel.all.activePlannedCount}건 예정`
+              : ''}
+            {equationModel.all.activeBidSavingCount > 0
+              ? ` · ${equationModel.all.activeBidSavingCount}건 유보`
+              : ''}
           </span>
-          {simHook && categories.length > 0 && (
-            deficitProjectsCount > 0 ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 border border-rose-200/80 rounded-lg text-rose-700 text-xs font-bold">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                {deficitProjectsCount}개 사업 초과 경고
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50/80 border border-emerald-200/70 rounded-lg text-emerald-700 text-xs font-bold">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                전 사업 잔액 안전
-              </span>
-            )
+          {categories.length > 0 && deficitProjectsCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#f9eaec] border border-rose-200 rounded-[2px] text-[#b2313f] text-xs font-extrabold">
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              {deficitProjectsCount}개 사업 초과 경고
+            </span>
           )}
         </div>
 
         <div className="flex items-center flex-wrap gap-2">
           {simHook && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowBurnUp((prev) => !prev)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
-                  showBurnUp
-                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90'
-                }`}
-              >
-                <TrendingUp size={15} /> 소진 차트
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenAddSim}
-                disabled={categories.length === 0}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shadow-2xs disabled:opacity-40"
-              >
-                <CalendarPlus size={15} /> 지출 예정
-              </button>
-            </>
+            <SegmentedTabs
+              items={subViewTabs}
+              activeId={subView}
+              onChange={(nextSub) => {
+                setSubView(nextSub);
+                onSubViewChange?.(nextSub);
+              }}
+              size="sm"
+              className="w-fit shrink-0"
+            />
+          )}
+
+          {simHook && subView === 'categories' && (
+            <label
+              data-testid="budget-include-planned-toggle"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] bg-white border border-[#cbd2da] text-xs font-bold text-[#253242] cursor-pointer select-none"
+            >
+              <input
+                type="checkbox"
+                checked={includePlanned}
+                onChange={(e) => setIncludePlanned(e.target.checked)}
+                className="accent-[#0d4e9c] w-3.5 h-3.5 cursor-pointer"
+              />
+              <span>지출 예정 반영</span>
+              {plannedTotalAmount > 0 && (
+                <span className="font-mono tabular-nums text-[11px] text-[#0d4e9c]">
+                  ({formatN(plannedTotalAmount)}원)
+                </span>
+              )}
+            </label>
+          )}
+
+          {simHook && (
+            <button
+              type="button"
+              onClick={handleOpenAddSim}
+              disabled={categories.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[#0d4e9c] hover:bg-[#0a3b78] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40"
+            >
+              <CalendarPlus size={14} /> 지출 예정
+            </button>
           )}
           <button
             type="button"
-            onClick={() => { setEntryModalInitialData(null); setShowEntryModal(true); }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shadow-2xs disabled:opacity-40"
+            onClick={() => {
+              setEntryModalInitialData(null);
+              setShowEntryModal(true);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[#253242] hover:bg-[#182334] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40"
             disabled={categories.length === 0}
           >
-            <FilePlus2 size={15} /> 지출 품의
+            <FilePlus2 size={14} /> 지출 품의
           </button>
         </div>
       </div>
 
-      {/* Overall Summary (4 Unified Minimalist KPI Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Total Budget */}
-        <div className="bg-white border border-slate-200/80 rounded-xl p-5 sm:p-6 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-colors">
-          <div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-sm font-bold text-slate-600">전체 예산 현황</span>
-              <CircleDollarSign size={18} className="text-slate-400" />
-            </div>
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight font-mono tabular-nums">
-              {formatN(filteredStats.totalBudget)}
-              <span className="text-sm font-medium text-slate-400 ml-1">원</span>
-            </div>
-          </div>
-          <div className="mt-4 pt-3 border-t border-slate-100">
-            <div
-              className="w-full h-2 bg-slate-100 rounded-full overflow-hidden flex mb-2.5"
-              title={`실집행: ${overallExecRate.toFixed(1)}%${hasActiveSim && projectedDeltaRate > 0 ? ` | 예정포함: ${projectedExecRate.toFixed(1)}%` : ''}${bidSavingRate > 0 ? ` | 낙찰차액 유보: ${bidSavingRate.toFixed(1)}%` : ''} | 실질 미집행: ${realAvailableRemRate.toFixed(1)}%`}
-            >
-              <div
-                className="bg-slate-900 h-full transition-colors duration-500"
-                style={{ width: `${Math.min(100, overallExecRate)}%` }}
-              />
-              {hasActiveSim && projectedDeltaRate > 0 && (
-                <div
-                  className="bg-indigo-500 h-full transition-colors duration-500"
-                  style={{ width: `${Math.min(Math.max(0, 100 - overallExecRate), projectedDeltaRate)}%` }}
-                />
-              )}
-              {bidSavingRate > 0 && (
-                <div
-                  className="bg-violet-500 h-full transition-colors duration-500"
-                  style={{ width: `${Math.min(Math.max(0, 100 - (hasActiveSim ? projectedExecRate : overallExecRate)), bidSavingRate)}%` }}
-                />
-              )}
-              <div
-                className="bg-emerald-500/70 h-full transition-colors duration-500"
-                style={{
-                  width: `${Math.max(0, Math.min(100 - Math.min(100, (hasActiveSim ? projectedExecRate : overallExecRate) + bidSavingRate), Math.max(0, realAvailableRemRate)))}%`,
-                }}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums flex-wrap">
-              <span className="text-slate-600 font-semibold">
-                집행 <strong className="text-slate-900">{overallExecRate.toFixed(1)}%</strong>
-                {hasActiveSim && projectedDeltaRate > 0 && (
-                  <span className="text-indigo-600 font-bold ml-1.5">· 예정 {projectedExecRate.toFixed(1)}%</span>
-                )}
-                {bidSavingRate > 0 && (
-                  <span className="text-violet-600 font-bold ml-1.5">· 유보 {bidSavingRate.toFixed(1)}%</span>
-                )}
-              </span>
-              <span className="text-slate-500 font-semibold">
-                미집행 <strong className={realAvailableRemRate < 0 ? 'text-rose-600' : 'text-emerald-700'}>{realAvailableRemRate.toFixed(1)}%</strong>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: General Account */}
-        <div className="bg-white border border-slate-200/80 rounded-xl p-5 sm:p-6 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-colors">
-          <div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-sm font-bold text-slate-600">일반 계좌 (e-호조 본청)</span>
-              <Wallet size={18} className="text-slate-400" />
-            </div>
-            <div className="flex items-baseline justify-between gap-1 flex-wrap">
-              <div className={`text-2xl sm:text-3xl font-black tracking-tight font-mono tabular-nums ${displayGeneralRem < 0 ? 'text-rose-600' : 'text-slate-900'}`}>
-                {formatN(displayGeneralRem)}
-                <span className="text-sm font-medium text-slate-400 ml-1">원 잔여</span>
-              </div>
-              <span
-                className={`text-xs font-bold font-mono tabular-nums px-2 py-0.5 rounded ${
-                  displayGeneralRem < 0 ? 'bg-rose-50 text-rose-700 border border-rose-200/70' : 'bg-slate-100 text-slate-700'
-                }`}
-                title="e-호조 본청 잔여율"
-              >
-                본청 잔여 {overallRemRate.toFixed(1)}%
-              </span>
-            </div>
-          </div>
-          <div className="mt-4 pt-3 border-t border-slate-100 space-y-1 text-xs text-slate-500">
-            <div className="flex justify-between items-center">
-              <span className="font-medium">본청 직접 지출</span>
-              <span className="font-bold text-slate-800 font-mono tabular-nums">
-                {formatN(filteredStats.totalSpent - filteredStats.dailyExpenseIssued)}원
-              </span>
-            </div>
-            {hasActiveSim && simMetrics && (simMetrics.simGeneral > 0 || simMetrics.shortfall > 0 || simMetrics.simBidSaving > 0) && (
-              <div className="flex justify-between items-center gap-1 flex-wrap font-mono tabular-nums text-[11px] text-slate-500">
-                <span>실잔여 {formatN(simMetrics.actualGeneralRemaining)}원</span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {(simMetrics.simGeneral > 0 || simMetrics.shortfall > 0) && (
-                    <span className="font-semibold text-indigo-600">
-                      예정 -{formatN(simMetrics.simGeneral + simMetrics.shortfall)}원
-                    </span>
-                  )}
-                  {simMetrics.simBidSaving > 0 && (
-                    <span className="font-semibold text-violet-600">
-                      유보 -{formatN(simMetrics.simBidSaving)}원
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Card 3: Daily Expense Issuance */}
-        <div className="bg-white border border-slate-200/80 rounded-xl p-5 sm:p-6 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-colors">
-          <div className="flex justify-between items-center mb-3">
-            <span className="text-sm font-bold text-slate-600">일상경비 이체내역</span>
-            <div className="flex gap-1.5 items-center">
-              <button
-                type="button"
-                onClick={() => setShowDailyStatModal(true)}
-                className="text-xs bg-slate-50 hover:bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md transition-colors font-semibold border border-slate-200/80 cursor-pointer"
-              >
-                통계목별
-              </button>
-              <Receipt size={18} className="text-slate-400" />
-            </div>
-          </div>
-          <div className="divide-y divide-slate-100 text-xs">
-            <div className="py-1.5 flex justify-between items-center">
-              <span className="text-slate-500 font-medium">교부액 (원금)</span>
-              <span className="font-semibold text-slate-800 font-mono tabular-nums">{formatN(filteredStats.dailyExpenseIssued)}원</span>
-            </div>
-            <div className="py-1.5 flex justify-between items-center">
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-500 font-medium">실지출액</span>
-                <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                  집행 {filteredStats.dailyExpenseIssued > 0 ? ((filteredStats.dailyExpenseSpent / filteredStats.dailyExpenseIssued) * 100).toFixed(1) : '0.0'}%
-                </span>
-              </div>
-              <span className="font-semibold text-slate-800 font-mono tabular-nums">{formatN(filteredStats.dailyExpenseSpent)}원</span>
-            </div>
-            <div className="py-1.5 flex justify-between items-center">
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-700 font-bold">가용 잔액</span>
-                <span className="text-[11px] font-mono tabular-nums text-amber-600 font-semibold">
-                  미집행 {filteredStats.dailyExpenseIssued > 0 ? ((filteredStats.dailyExpenseRemaining / filteredStats.dailyExpenseIssued) * 100).toFixed(1) : '0.0'}%
-                </span>
-              </div>
-              <span className="font-bold text-amber-700 font-mono tabular-nums">{formatN(filteredStats.dailyExpenseRemaining)}원</span>
-            </div>
-            {hasActiveSim && simMetrics && simMetrics.simDaily > 0 && (
-              <div className="pt-1.5 flex justify-between items-center gap-1">
-                <div className="flex items-center gap-1 flex-wrap">
-                  <span className="text-indigo-700 font-bold">예정 반영</span>
-                  {simMetrics.shortfall > 0 ? (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 font-mono tabular-nums">
-                      추가교부 +{formatN(simMetrics.shortfall)}원
-                    </span>
-                  ) : (
-                    <span className="text-[11px] font-mono tabular-nums text-indigo-600 font-semibold">
-                      -{formatN(simMetrics.simDaily)}원
-                    </span>
-                  )}
-                </div>
-                <span className="font-bold text-indigo-700 font-mono tabular-nums">
-                  {formatN(simMetrics.finalDailyRemaining)}원
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Card 4: Total Available Remaining */}
-        <div className="bg-white border border-slate-200/80 rounded-xl p-5 sm:p-6 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-colors">
-          <div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-sm font-bold text-emerald-700 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                보건소 실질 총 가용
-              </span>
-              <div className="flex gap-1.5 items-center">
-                <button
-                  type="button"
-                  onClick={() => setShowLedgerModal(true)}
-                  className="flex items-center gap-1 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs px-2.5 py-1 rounded-md transition-colors font-semibold border border-slate-200/80 cursor-pointer"
-                >
-                  <Search size={12} /> 상세 대조
-                </button>
-                <ShieldCheck size={18} className="text-emerald-600" />
-              </div>
-            </div>
-            <div className="flex items-baseline justify-between gap-1 flex-wrap">
-              <div className={`text-2xl sm:text-3xl font-black tracking-tight font-mono tabular-nums ${displayTotalAvailable < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
-                {formatN(displayTotalAvailable)}
-                <span className="text-sm font-medium text-slate-400 ml-1">원</span>
-              </div>
-              <span
-                className={`text-xs font-bold font-mono tabular-nums px-2 py-0.5 rounded border ${
-                  displayTotalAvailable < 0
-                    ? 'bg-rose-50 text-rose-700 border-rose-200/70'
-                    : 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
-                }`}
-                title="전체 예산 대비 실질 총 가용률(미집행률)"
-              >
-                실질 미집행 {realAvailableRemRate.toFixed(1)}%
-              </span>
-            </div>
-          </div>
-          <div className="mt-4 pt-3 border-t border-slate-100 space-y-1 text-xs text-slate-500 font-mono tabular-nums">
-            <div className="flex justify-between items-center">
-              <span>본청 e-호조: {formatN(displayGeneralRem)}원</span>
-              <span>일상 통장: {formatN(displayDailyRem)}원</span>
-            </div>
-            {hasActiveSim && simMetrics && (
-              <div className="flex justify-between items-center gap-1 flex-wrap text-[11px] text-slate-500">
-                <span>현재 실가용 {formatN(simMetrics.actualTotalAvailable)}원</span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {simMetrics.simTotal > 0 && (
-                    <span className="text-indigo-600 font-semibold">
-                      예정 {simMetrics.activeSimCount}건 (-{formatN(simMetrics.simTotal)}원)
-                    </span>
-                  )}
-                  {simMetrics.simBidSaving > 0 && (
-                    <span className="text-violet-600 font-semibold">
-                      유보 {simMetrics.activeBidSavingCount}건 (-{formatN(simMetrics.simBidSaving)}원)
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Collapsible Risk Monitoring Quick Chips */}
+      {/* Compact 1-Line Risk Monitoring Strip (Unified with budget-equation.ts) */}
       {simHook && riskProjects.length > 0 && (
-        <div className="bg-white border border-rose-200/80 rounded-xl p-4 shadow-2xs flex flex-col gap-2.5">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
-                <ShieldAlert className="w-4 h-4" />
-              </div>
-              <span className="text-sm font-bold text-slate-900">
-                불용 위험 사업 ({riskProjects.length}개)
-              </span>
-            </div>
-            <span className="text-xs text-slate-400 font-medium">
-              클릭 → 지출 예정 즉시 등록
+        <div className="bg-white border border-rose-200/90 rounded-[2px] px-3.5 py-2 flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#b2313f] shrink-0">
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              불용 위험 ({riskProjects.length})
             </span>
+            <span className="h-3.5 w-px bg-slate-200 hidden sm:inline-block" aria-hidden="true" />
+            <div className="flex flex-wrap gap-1.5">
+              {riskProjects.map((p) => (
+                <button
+                  key={p.detailedProject}
+                  type="button"
+                  data-testid={`risk-chip-${p.detailedProject}`}
+                  onClick={() => {
+                    const firstStat =
+                      simHook.getStatItemsForProject(p.detailedProject)[0] ||
+                      p.categories[0]?.statItem ||
+                      '';
+                    setEditingSimEntry({
+                      id: '',
+                      name: `${p.detailedProject} 하반기 물품/용역 소진`,
+                      detailedProject: p.detailedProject,
+                      statItem: firstStat,
+                      unitPrice: Math.min(p.metrics.totalRemaining, 1000000),
+                      quantity: 1,
+                      amount: Math.min(p.metrics.totalRemaining, 1000000),
+                      createdAt: new Date().toISOString(),
+                    });
+                    setShowSimInputModal(true);
+                  }}
+                  title="클릭 → 지출 예정 등록"
+                  className="px-2.5 py-1 rounded-[2px] bg-[#fafafa] hover:bg-[#f9eaec] text-[#253242] hover:text-[#b2313f] border border-[#dfe3e8] hover:border-rose-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <span>{p.detailedProject}</span>
+                  <span className="text-[11px] text-[#b2313f] font-mono tabular-nums">
+                    {p.metrics.executionRate.toFixed(1)}% · 잔액 {formatN(p.metrics.totalRemaining)}원
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {riskProjects.map((p) => (
-              <button
-                key={p.detailedProject}
-                type="button"
-                onClick={() => {
-                  setEditingSimEntry({
-                    id: '',
-                    name: `${p.detailedProject} 하반기 물품/용역 소진`,
-                    detailedProject: p.detailedProject,
-                    statItem: simHook.getStatItemsForProject(p.detailedProject)[0] || '',
-                    unitPrice: Math.min(p.currentRemaining, 1000000),
-                    quantity: 1,
-                    amount: Math.min(p.currentRemaining, 1000000),
-                    createdAt: new Date().toISOString(),
-                  });
-                  setShowSimInputModal(true);
-                }}
-                className="px-3 py-1.5 rounded-lg bg-slate-50/80 hover:bg-rose-50/60 text-slate-700 hover:text-rose-700 border border-slate-200/80 hover:border-rose-200 text-xs sm:text-sm font-medium flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <span className="font-bold text-slate-800">{p.detailedProject}</span>
-                <span className="text-xs text-rose-600 font-mono tabular-nums">
-                  ({p.executionRate.toFixed(1)}% | 잔액 {formatN(p.currentRemaining)}원)
-                </span>
-              </button>
-            ))}
-          </div>
+          <span className="text-[11px] text-[#748396] font-bold hidden lg:inline">
+            클릭 → 지출 예정 등록
+          </span>
         </div>
       )}
 
-      {/* Collapsible Commitment Burn-Up Chart */}
-      {simHook && showBurnUp && (
-        <SimulationBurnUpChart
-          categories={hasActiveFilters ? filteredCategoriesTree : categories}
-          budgetEntries={rawBudgetEntries}
-          entries={visibleSimEntries}
-          projectSummaries={visibleProjectSummaries}
-          availableDetailedProjects={simHook.availableDetailedProjects}
-        />
-      )}
+      {/* Sub-View 1: B-1 Master-Detail Accounting Equation Ledger */}
+      {subView === 'categories' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-[372px_minmax(0,1fr)] gap-4 items-start">
+          <BudgetScopeNavigator
+            model={equationModel}
+            totalCategoriesCount={categories.length}
+            selection={selection}
+            onSelect={handleSelectScope}
+            focusedCategoryId={focusedCategoryId}
+            searchTerm={searchTerm}
+            onSearchChange={setSearchTerm}
+            filterMonth={filterMonth}
+            onFilterMonthChange={setFilterMonth}
+            quickFilter={quickFilter}
+            onQuickFilterChange={setQuickFilter}
+            sortMode={sortMode}
+            onSortModeChange={setSortMode}
+            plannedCatCount={plannedCatCount}
+            dailyCatCount={dailyCatCount}
+            hasActiveFilters={hasActiveFilters}
+            savedFilterNotice={savedFilterNotice}
+            onSaveFilters={handleSaveFilters}
+            onResetFilters={handleResetAllFilters}
+          />
 
-      {/* Unified Sub-View Switcher (Categories vs Plan/Burn-down Table) */}
-      {simHook && (
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <SegmentedTabs
-            items={subViewTabs}
-            activeId={subView}
-            onChange={setSubView}
-            size="sm"
-            className="w-fit"
+          <BudgetAccountingPanel
+            model={equationModel}
+            selection={selection}
+            onSelect={handleSelectScope}
+            selectedMonthNumber={selectedMonthNumber}
+            filterMonth={filterMonth}
+            hasActiveFilters={hasActiveFilters}
+            onOpenLedger={() => setShowLedgerModal(true)}
+            onOpenDailyStat={() => setShowDailyStatModal(true)}
+            onAddCategory={handleAddCategory}
+            onEditCategory={handleEditCategory}
+            onDeleteCategory={deleteCategory}
+            onBatchEdit={openBatchEdit}
+            onSwapCategory={handleSwapCategory}
+            updateCategory={updateCategory}
+            onAddEntryForCategory={handleOpenAddEntryForCategory}
+            onEditEntry={openEditEntry}
+            onDeleteEntry={deleteEntry}
+            updateEntry={updateEntry}
+            onAddSimForCategory={simHook ? handleOpenAddSimForCategory : undefined}
+            onEditSimEntry={simHook ? handleOpenEditSim : undefined}
+            onDeleteSimEntry={simHook ? handleSafeDeleteSim : undefined}
+            onSettleSimEntry={simHook ? handleOpenSettleSim : undefined}
           />
         </div>
-      )}
-
-      {/* Sub-View 1: Hierarchical Categories & Real + Planned Expenditures */}
-      {subView === 'categories' ? (
-        <>
-          {/* Minimalist Filter & Search Bar */}
-          <div className="bg-white rounded-xl p-5 shadow-2xs border border-slate-200/80 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-              {/* Keyword Search Input */}
-              <div className="relative flex-1 z-10">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 z-20">
-                  <Search size={16} />
-                </div>
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="사업명 · 통계목 · 산출기초 · 문서번호 검색"
-                  className="w-full pl-10 pr-9 py-2 bg-slate-50/70 focus:bg-white border border-slate-200/90 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-400 transition-colors cursor-text relative z-10"
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm('')}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer z-20"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                {deferredSearchTerm && (
-                  <span className="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md font-medium shrink-0">
-                    검색어: &quot;{deferredSearchTerm}&quot;
-                  </span>
-                )}
-                <button type="button" onClick={handleSaveFilters} className="text-xs sm:text-sm px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg font-medium border border-slate-200/90 transition-colors cursor-pointer">
-                  필터 저장
-                </button>
-                <button type="button" onClick={handleResetFilters} className="text-xs sm:text-sm px-3 py-2 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 rounded-lg font-medium border border-slate-200/90 transition-colors flex items-center gap-1 cursor-pointer">
-                  <RefreshCw size={12} /> 초기화
-                </button>
-              </div>
-            </div>
-
-            {/* Filter Controls Row */}
-            <div className="flex flex-wrap gap-2 items-center">
-              <MultiSelectDropdown label="정책사업명" options={uniquePolicies} selected={filterPolicy} onChange={val => { setFilterPolicy(val); setFilterUnit([]); setFilterDetail([]); setFilterStat([]); }} />
-              <MultiSelectDropdown label="단위사업명" options={unitOptions} selected={filterUnit} onChange={val => { setFilterUnit(val); setFilterDetail([]); setFilterStat([]); }} disabled={unitOptions.length === 0} />
-              <MultiSelectDropdown label="세부사업명" options={detailOptions} selected={filterDetail} onChange={val => { setFilterDetail(val); setFilterStat([]); }} disabled={detailOptions.length === 0} />
-              <MultiSelectDropdown label="통계목" options={statOptions} selected={filterStat} onChange={val => setFilterStat(val)} disabled={statOptions.length === 0} />
-
-              {/* Month Filter Selector */}
-              <div className="flex items-center gap-1.5 bg-slate-50/70 border border-slate-200/90 rounded-lg px-3 py-2 text-xs sm:text-sm">
-                <span className="text-slate-400 font-medium">월별</span>
-                <select
-                  value={filterMonth}
-                  onChange={(e) => setFilterMonth(e.target.value)}
-                  className="bg-transparent font-semibold text-slate-700 focus:outline-none cursor-pointer"
-                >
-                  <option value="전체">전체 (1~12월)</option>
-                  {Array.from({ length: 12 }, (_, i) => `${i + 1}월`).map(m => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Categories */}
-          {categories.length === 0 ? (
-            <Card><div className="px-5 py-10 text-center text-sm text-[var(--color-text-tertiary)]">등록 예산 과목 없음</div></Card>
-          ) : (
-            <div ref={containerRef} className="space-y-4">
-              {groupedByPolicy.length === 0 && <div className="text-center text-sm text-gray-500 py-8">조건 일치 예산 과목 없음</div>}
-
-              {isPolicyVirtualActive && topPadding > 0 && (
-                <div style={{ height: `${topPadding}px` }} aria-hidden="true" />
-              )}
-
-              {visibleGroupedByPolicy.map(group => (
-                <PolicyGroupCard
-                  key={group.policyName}
-                  group={group}
-                  entries={entries}
-                  getCategoryStats={getCategoryStats}
-                  deleteCategory={deleteCategory}
-                  deleteEntry={deleteEntry}
-                  openEditCat={handleEditCategory}
-                  openAddCat={handleAddCategory}
-                  openEditEntry={openEditEntry}
-                  openBatchEdit={openBatchEdit}
-                  updateCategory={updateCategory}
-                  updateEntry={updateEntry}
-                  hidePolicyHeader={filterDetail.length > 0}
-                  simulationEntries={simEntries}
-                  onEditSimEntry={simHook ? handleOpenEditSim : undefined}
-                  onDeleteSimEntry={simHook?.deleteEntry}
-                  onSettleSimEntry={simHook ? handleOpenSettleSim : undefined}
-                  onAddSimEntryForCategory={simHook ? handleOpenAddSimForCategory : undefined}
-                />
-              ))}
-
-              {isPolicyVirtualActive && bottomPadding > 0 && (
-                <div style={{ height: `${bottomPadding}px` }} aria-hidden="true" />
-              )}
-            </div>
-          )}
-        </>
       ) : simHook ? (
-        /* Sub-View 2: Planned & Burn-down Analysis Table */
+        /* Sub-View 2: Full-Width Planned & Burn-down Analysis Table */
         <div className="space-y-3">
           {hasActiveFilters && (
-            <div className="flex items-center justify-between flex-wrap gap-2 px-4 py-2.5 bg-indigo-50/70 border border-indigo-200/80 rounded-xl text-xs">
-              <span className="font-semibold text-indigo-900">
-                필터 적용 중 · {filteredCategoriesTree.length}개 통계목 · {simMetrics?.activeSimCount ?? 0}건 예정 기준 조회
+            <div className="flex items-center justify-between flex-wrap gap-2 px-4 py-2.5 bg-[#e6eff9]/70 border border-[#b3cae6] rounded-[2px] text-xs">
+              <span className="font-bold text-[#0a3b78]">
+                필터 적용 중 · {effectiveCategoriesTree.length}개 통계목 ·{' '}
+                {equationModel.all.activePlannedCount}건 예정 기준 조회
               </span>
               <button
                 type="button"
-                onClick={handleResetFilters}
-                className="px-2.5 py-1 rounded-md bg-white hover:bg-indigo-50 border border-indigo-200/90 text-indigo-700 font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                onClick={handleResetAllFilters}
+                className="px-2.5 py-1 rounded-[2px] bg-white hover:bg-[#e6eff9] border border-[#b3cae6] text-[#0d4e9c] font-bold flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <RefreshCw size={11} /> 필터 해제
               </button>
             </div>
           )}
           <SimulationResultTable
-            categories={hasActiveFilters ? filteredCategoriesTree : categories}
+            categories={hasActiveFilters ? effectiveCategoriesTree : categories}
             budgetEntries={rawBudgetEntries}
             projectSummaries={visibleProjectSummaries}
             statItemSummaries={visibleStatItemSummaries}
@@ -1140,7 +940,10 @@ function BudgetDashboardInner({
           isOpen={showCatModal}
           onClose={() => {
             setShowCatModal(false);
-            if (returnToEntryModal) { setShowEntryModal(true); setReturnToEntryModal(false); }
+            if (returnToEntryModal) {
+              setShowEntryModal(true);
+              setReturnToEntryModal(false);
+            }
           }}
           categoriesLength={categories.length}
           initialData={catModalInitialData}
@@ -1165,7 +968,7 @@ function BudgetDashboardInner({
           isOpen={showEntryModal}
           onClose={() => setShowEntryModal(false)}
           categories={categories}
-          entries={entries}
+          entries={rawBudgetEntries}
           getCategoryStats={getCategoryStats}
           initialData={entryModalInitialData}
           onSave={handleSaveEntry}
@@ -1199,7 +1002,7 @@ function BudgetDashboardInner({
         <DailyExpenseStatModal
           isOpen={showDailyStatModal}
           onClose={() => setShowDailyStatModal(false)}
-          categories={filteredCategoriesTree}
+          categories={effectiveCategoriesTree}
           getCategoryStats={getCategoryStats}
         />
       )}

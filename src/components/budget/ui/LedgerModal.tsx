@@ -417,7 +417,7 @@ function LedgerModalComponent({
                         <div className="text-[13px] font-bold text-teal-700 mb-3 border-b border-teal-200 pb-2 flex justify-between items-center">
                           <span>실제 지출 (정산 완료)</span>
                           <div className="flex items-center gap-2">
-                            <span>합계: {formatN(data.rightItems.reduce((acc, e) => acc + e.amount, 0))}</span>
+                            <span>합계: {formatN(data.rightItems.reduce((acc, e) => acc + (e.actionType === 'bid_saving' ? 0 : e.amount), 0))}</span>
                             <span className="bg-teal-100 text-teal-800 px-2 rounded-md text-[12px]">{data.rightItems.length}건</span>
                           </div>
                         </div>
@@ -444,6 +444,12 @@ function LedgerModalComponent({
                                       <div className="flex items-center gap-1.5 flex-wrap">
                                         {e.relatedPlanId && <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-green-100 text-green-700">품의 정산건</span>}
                                         {e.actionType === 'daily_expense' && <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-teal-100 text-teal-700 border border-teal-200">일상경비 지출</span>}
+                                        {e.actionType === 'bid_saving' && <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-violet-100 text-violet-800 border border-violet-200">낙찰차액</span>}
+                                        {(!e.actionType || e.actionType === 'general') && (e.bidSavingAmount || 0) > 0 && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-violet-50 text-violet-800 border border-violet-200 font-mono tabular-nums">
+                                            낙찰차액 {formatN(e.bidSavingAmount!)}원
+                                          </span>
+                                        )}
                                         <span className="text-gray-500 font-semibold text-xs">{e.date.replace(/-/g, '.')}</span>
                                       </div>
                                       <div className="flex items-center mt-0.5">

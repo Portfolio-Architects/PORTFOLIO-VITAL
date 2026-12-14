@@ -499,7 +499,7 @@ export const SimulationResultTable: React.FC<SimulationResultTableProps> = React
                   onClick={() => setOnlyWithEntries(!onlyWithEntries)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer border ${
                     onlyWithEntries
-                      ? 'bg-slate-900 text-white border-slate-900'
+                      ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)] border-[var(--color-primary-border)]'
                       : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200/80'
                   }`}
                   title="등록 항목 보유 통계목 필터"
@@ -507,7 +507,7 @@ export const SimulationResultTable: React.FC<SimulationResultTableProps> = React
                   <span>등록 통계목만</span>
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[11px] font-mono tabular-nums ${
-                      onlyWithEntries ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-600'
+                      onlyWithEntries ? 'bg-white text-[var(--color-primary-dark)]' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
                     {statItemsWithEntriesCount}
@@ -520,7 +520,7 @@ export const SimulationResultTable: React.FC<SimulationResultTableProps> = React
                   onClick={() => setOnlyWithDailyExpenses(!onlyWithDailyExpenses)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer border ${
                     onlyWithDailyExpenses
-                      ? 'bg-amber-600 text-white border-amber-600'
+                      ? 'bg-amber-50 text-amber-900 border-amber-200'
                       : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200/80'
                   }`}
                   title="일상경비 교부 통계목 필터"
@@ -529,7 +529,7 @@ export const SimulationResultTable: React.FC<SimulationResultTableProps> = React
                   <span>일상경비 교부목만</span>
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[11px] font-mono tabular-nums ${
-                      onlyWithDailyExpenses ? 'bg-amber-700 text-white' : 'bg-amber-50 text-amber-700'
+                      onlyWithDailyExpenses ? 'bg-amber-100 text-amber-900' : 'bg-amber-50 text-amber-700'
                     }`}
                   >
                     {statItemsWithDailyExpenseCount}
@@ -554,7 +554,7 @@ export const SimulationResultTable: React.FC<SimulationResultTableProps> = React
                     onClick={toggleAllStatEntries}
                     className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                       areAllStatEntriesExpanded
-                        ? 'bg-slate-900 border-slate-900 text-white'
+                        ? 'bg-[var(--color-primary-soft)] border-[var(--color-primary-border)] text-[var(--color-primary-dark)]'
                         : 'bg-white hover:bg-slate-50 border-slate-200/80 text-slate-600'
                     }`}
                     title="모든 등록 지출 항목 세부 내역 펼치기 / 접기"

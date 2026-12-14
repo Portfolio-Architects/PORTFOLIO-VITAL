@@ -360,7 +360,7 @@ export const SimulationInputForm: React.FC<SimulationInputFormProps> = React.mem
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1 flex-wrap">
                     <span className={`text-xs sm:text-[13px] font-bold ${effectiveActionType === 'general' ? 'text-slate-900' : 'text-slate-600'}`}>
-                      일반 지출
+                      일반지출
                     </span>
                     <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded font-mono tabular-nums ${
                       effectiveActionType === 'general' ? 'bg-slate-100 text-slate-900' : 'bg-slate-100 text-slate-500'
@@ -369,7 +369,7 @@ export const SimulationInputForm: React.FC<SimulationInputFormProps> = React.mem
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
-                    본청 직접 집행 · 가용 잔액 차감
+                    일반 잔액 차감
                   </p>
                 </div>
               </button>
@@ -395,7 +395,7 @@ export const SimulationInputForm: React.FC<SimulationInputFormProps> = React.mem
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1 flex-wrap">
                     <span className={`text-xs sm:text-[13px] font-bold ${effectiveActionType === 'daily_expense' ? 'text-amber-950' : 'text-slate-600'}`}>
-                      일상경비 지출
+                      일상경비지급
                     </span>
                     {hasDailyExpense ? (
                       <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded font-mono tabular-nums ${
@@ -498,10 +498,10 @@ export const SimulationInputForm: React.FC<SimulationInputFormProps> = React.mem
                     : 'bg-slate-100 text-slate-700 border-slate-200/80'
               }`}>
                 {effectiveActionType === 'daily_expense'
-                  ? '🪙 일상경비 잔액 차감'
+                  ? '일상경비 잔액 차감'
                   : isBidSaving
-                    ? '🔒 가용 차감 · 집행률 제외'
-                    : '🏢 본청 예산 차감'}
+                    ? '가용 차감 · 집행률 제외'
+                    : '일반 잔액 차감'}
               </span>
             </div>
             <div className={`w-full px-3.5 py-2.5 rounded-lg font-bold text-base text-right flex items-center justify-between border ${

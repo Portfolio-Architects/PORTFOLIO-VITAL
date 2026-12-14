@@ -297,26 +297,40 @@ export function useBudget() {
       let dailyExpenseSpent = 0;
       let planned = 0;
       let dailyExpensePlanned = 0;
-      let bidSaving = 0;
+      let actualBidSaving = 0;
+      let plannedBidSaving = 0;
 
       for (const e of catEntries) {
+        const inlineBidSaving =
+          !e.actionType || e.actionType === 'general'
+            ? Math.max(0, e.bidSavingAmount || 0)
+            : 0;
+
         if (e.isPlanned) {
           if (!e.isSettled) {
             if (e.actionType === 'daily_expense') {
               dailyExpensePlanned += e.amount;
             } else if (e.actionType === 'bid_saving') {
-              bidSaving += e.amount;
+              plannedBidSaving += e.amount;
             } else {
               planned += e.amount;
+              if (inlineBidSaving > 0) {
+                plannedBidSaving += inlineBidSaving;
+              }
             }
           }
         } else {
-          if (!e.actionType || e.actionType === 'general' || e.actionType === 'correction' || e.actionType === 'transfer') {
+          if (e.actionType === 'bid_saving') {
+            actualBidSaving += e.amount;
+          } else if (!e.actionType || e.actionType === 'general' || e.actionType === 'correction' || e.actionType === 'transfer') {
             if (e.actionType === 'transfer') {
               if (e.transferDirection === 'out') generalSpent += e.amount;
               else generalSpent -= e.amount;
             } else {
               generalSpent += e.amount;
+            }
+            if (inlineBidSaving > 0) {
+              actualBidSaving += inlineBidSaving;
             }
           } else if (e.actionType === 'issuance') {
             dailyExpenseIssued += e.amount;
@@ -327,6 +341,7 @@ export function useBudget() {
       }
 
       const spent = generalSpent + dailyExpenseIssued;
+      const bidSaving = actualBidSaving + plannedBidSaving;
       
       let lockedAmount = 0;
       if (cat.subItems) {
@@ -360,14 +375,14 @@ export function useBudget() {
         dailyExpenseRemaining
       };
 
-      const remainingExclude = cat.totalBudget - spent - lockedAmount;
+      const remainingExclude = cat.totalBudget - spent - lockedAmount - actualBidSaving;
       const usageRateExclude = cat.totalBudget > 0 ? (spent / cat.totalBudget) * 100 : 0;
 
       const excludePlanned: CategoryStats = {
         totalBudget: cat.totalBudget,
         spent,
         planned: 0,
-        bidSaving: 0,
+        bidSaving: actualBidSaving,
         locked: lockedAmount,
         remaining: remainingExclude,
         usageRate: usageRateExclude,
@@ -408,31 +423,58 @@ export function useBudget() {
     return excludePlanned ? cached.excludePlanned : cached.standard;
   }, [categoryStatsMap]);
 
-  const checkLimit = useCallback((categoryId: string, amount: number, actionType?: string, entryId?: string, transferDirection?: string, isPlanned?: boolean) => {
-    if (actionType === 'correction') return true;
+  const checkLimit = useCallback((
+    categoryId: string,
+    amount: number,
+    actionType?: string,
+    entryId?: string,
+    transferDirection?: string,
+    isPlanned?: boolean,
+    bidSavingAmount?: number
+  ) => {
+    if (actionType === 'correction' || actionType === 'settle') return true;
     if (actionType === 'transfer' && transferDirection !== 'out') return true;
-    
-    const stats = getCategoryStats(categoryId);
+
+    const stats = getCategoryStats(categoryId, true);
     if (!stats) return true;
-    
-    let oldAmount = 0;
-    if (entryId) {
-      const oldEntry = entriesByIdMap.get(entryId);
-      if (oldEntry && oldEntry.categoryId === categoryId) {
-        oldAmount = oldEntry.amount;
-      }
-    }
-    const delta = amount - oldAmount;
-    if (delta <= 0) return true;
+
+    const oldEntry = entryId ? entriesByIdMap.get(entryId) : undefined;
+    const isSameActualCategory = Boolean(oldEntry && oldEntry.categoryId === categoryId && !oldEntry.isPlanned);
 
     if (actionType === 'daily_expense') {
+      const oldAmount = isSameActualCategory && oldEntry?.actionType === 'daily_expense' ? oldEntry.amount : 0;
+      const delta = amount - oldAmount;
+      if (delta <= 0) return true;
       const dailyLimit = stats.dailyExpenseIssued - stats.dailyExpenseSpent;
       if (!isPlanned && delta > dailyLimit) {
         alert(`[일상경비 한도 초과] 등록하려는 금액이 일상경비 잔액(${dailyLimit.toLocaleString()}원)을 초과하여 등록을 차단합니다.`);
         return false;
       }
     } else {
-      const limit = stats.totalBudget - stats.spent - stats.locked;
+      let oldEffect = 0;
+      if (isSameActualCategory && oldEntry) {
+        if (oldEntry.actionType === 'bid_saving') {
+          oldEffect = oldEntry.amount;
+        } else if (oldEntry.actionType === 'transfer') {
+          oldEffect = oldEntry.transferDirection === 'out' ? oldEntry.amount : -oldEntry.amount;
+        } else if (oldEntry.actionType === 'daily_expense' || oldEntry.actionType === 'settle') {
+          oldEffect = 0;
+        } else if (!oldEntry.actionType || oldEntry.actionType === 'general') {
+          oldEffect = oldEntry.amount + Math.max(0, oldEntry.bidSavingAmount || 0);
+        } else {
+          oldEffect = oldEntry.amount;
+        }
+      }
+
+      const inlineSaving =
+        !actionType || actionType === 'general'
+          ? Math.max(0, bidSavingAmount || 0)
+          : 0;
+      const newEffect = amount + inlineSaving;
+      const delta = newEffect - oldEffect;
+      if (delta <= 0) return true;
+
+      const limit = stats.totalBudget - stats.spent - stats.locked - (stats.bidSaving || 0);
 
       if (!isPlanned && delta > limit) {
         alert(`[예산 한도 초과] 등록하려는 금액이 가용 예산 잔액(${limit.toLocaleString()}원)을 초과하여 등록을 차단합니다.`);
@@ -443,7 +485,7 @@ export function useBudget() {
   }, [entriesByIdMap, getCategoryStats]);
 
   const addEntry = useCallback((entry: Omit<BudgetEntry, 'id'>) => {
-    if (!checkLimit(entry.categoryId, entry.amount, entry.actionType, undefined, entry.transferDirection, entry.isPlanned)) {
+    if (!checkLimit(entry.categoryId, entry.amount, entry.actionType, undefined, entry.transferDirection, entry.isPlanned, entry.bidSavingAmount)) {
       return null;
     }
     const newEntry: BudgetEntry = { ...entry, id: generateId() };
@@ -459,8 +501,9 @@ export function useBudget() {
       const targetActionType = updates.actionType || existing.actionType;
       const targetTransferDir = updates.transferDirection !== undefined ? updates.transferDirection : existing.transferDirection;
       const targetIsPlanned = updates.isPlanned !== undefined ? updates.isPlanned : existing.isPlanned;
+      const targetBidSaving = updates.bidSavingAmount !== undefined ? updates.bidSavingAmount : existing.bidSavingAmount;
       
-      if (!checkLimit(targetCatId, targetAmount, targetActionType, id, targetTransferDir, targetIsPlanned)) {
+      if (!checkLimit(targetCatId, targetAmount, targetActionType, id, targetTransferDir, targetIsPlanned, targetBidSaving)) {
         return;
       }
     }
@@ -697,14 +740,18 @@ export function useBudget() {
     let totalBudget = 0;
     let totalSpent = 0;
     let totalPlanned = 0;
+    let totalBidSaving = 0;
+    let totalActualBidSaving = 0;
     let totalLocked = 0;
     let dailyExpenseIssued = 0;
     let dailyExpenseSpent = 0;
 
-    for (const { standard: st } of categoryStatsMap.values()) {
+    for (const { standard: st, excludePlanned: ex } of categoryStatsMap.values()) {
       totalBudget += st.totalBudget;
       totalSpent += st.spent;
       totalPlanned += st.planned;
+      totalBidSaving += st.bidSaving || 0;
+      totalActualBidSaving += ex.bidSaving || 0;
       totalLocked += st.locked;
       dailyExpenseIssued += st.dailyExpenseIssued;
       dailyExpenseSpent += st.dailyExpenseSpent;
@@ -714,8 +761,10 @@ export function useBudget() {
       totalBudget, 
       totalSpent, 
       totalPlanned, 
+      totalBidSaving,
+      totalActualBidSaving,
       totalLocked,
-      remaining: totalBudget - totalSpent - totalPlanned - totalLocked,
+      remaining: totalBudget - totalSpent - totalPlanned - totalLocked - totalBidSaving,
       dailyExpenseIssued,
       dailyExpenseSpent,
       dailyExpenseRemaining: dailyExpenseIssued - dailyExpenseSpent
@@ -727,8 +776,9 @@ export function useBudget() {
       totalBudget: overallStats.totalBudget, 
       totalSpent: overallStats.totalSpent, 
       totalPlanned: 0, 
+      totalBidSaving: overallStats.totalActualBidSaving,
       totalLocked: overallStats.totalLocked,
-      remaining: overallStats.totalBudget - overallStats.totalSpent - overallStats.totalLocked,
+      remaining: overallStats.totalBudget - overallStats.totalSpent - overallStats.totalLocked - overallStats.totalActualBidSaving,
       dailyExpenseIssued: overallStats.dailyExpenseIssued,
       dailyExpenseSpent: overallStats.dailyExpenseSpent,
       dailyExpenseRemaining: overallStats.dailyExpenseRemaining

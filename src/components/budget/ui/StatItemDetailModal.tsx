@@ -90,6 +90,7 @@ export const StatItemDetailModal: React.FC<StatItemDetailModalProps> = React.mem
         if (actionTypeFilter === 'issuance' && type !== 'issuance') return false;
         if (actionTypeFilter === 'daily_expense' && type !== 'daily_expense') return false;
         if (actionTypeFilter === 'general' && type !== 'general') return false;
+        if (actionTypeFilter === 'bid_saving' && type !== 'bid_saving' && !((e.bidSavingAmount || 0) > 0)) return false;
       }
       if (kw) {
         const matchPurpose = (e.purpose || '').toLowerCase().includes(kw);
@@ -117,9 +118,12 @@ export const StatItemDetailModal: React.FC<StatItemDetailModalProps> = React.mem
     });
   }, [rawActualList, searchTerm, actionTypeFilter, sortOrder]);
 
-  // Total amount of filtered actual entries
+  // Total amount of filtered actual entries (excluding bid_saving reserves)
   const actualFilteredTotalAmount = useMemo(() => {
-    return filteredActualEntries.reduce((acc, curr) => acc + (curr.amount || 0), 0);
+    return filteredActualEntries.reduce(
+      (acc, curr) => acc + (curr.actionType === 'bid_saving' ? 0 : (curr.amount || 0)),
+      0
+    );
   }, [filteredActualEntries]);
 
   // SubItems (budget calculation foundation) across matching categories
@@ -465,6 +469,7 @@ export const StatItemDetailModal: React.FC<StatItemDetailModalProps> = React.mem
                     <option value="general">일반지출</option>
                     <option value="issuance">일상경비 교부</option>
                     <option value="daily_expense">일상경비 지출</option>
+                    <option value="bid_saving">낙찰차액</option>
                   </select>
                 </div>
               </div>
@@ -516,7 +521,15 @@ export const StatItemDetailModal: React.FC<StatItemDetailModalProps> = React.mem
                             {item.date || '-'}
                           </td>
                           <td className="py-3 px-4 align-middle text-slate-900 font-bold font-sans text-sm">
-                            <div>{item.purpose || '(목적 미기재)'}</div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{item.purpose || '(목적 미기재)'}</span>
+                              {(!item.actionType || item.actionType === 'general') && (item.bidSavingAmount || 0) > 0 && (
+                                <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-violet-50 text-violet-800 border border-violet-200/80 inline-flex items-center gap-0.5 font-mono tabular-nums">
+                                  <Lock size={10} className="text-violet-600" />
+                                  낙찰차액 {formatN(item.bidSavingAmount!)}원
+                                </span>
+                              )}
+                            </div>
                             {item.relatedPlanId && (
                               <span className="text-xs text-slate-500 font-medium font-sans">
                                 (시뮬레이션 계획 정산 완료건)

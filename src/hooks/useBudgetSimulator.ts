@@ -677,6 +677,7 @@ export function useBudgetSimulator(): UseBudgetSimulatorReturn {
       const stats = getCategoryStats(cat.id, true);
       target.totalBudget += cat.totalBudget || 0;
       target.currentSpent += stats?.spent || 0;
+      target.simulatedBidSaving += stats?.bidSaving || 0;
       target.dailyExpenseIssued += stats?.dailyExpenseIssued || 0;
       target.dailyExpenseSpent += stats?.dailyExpenseSpent || 0;
       target.dailyExpenseRemaining += stats?.dailyExpenseRemaining || 0;
@@ -722,6 +723,28 @@ export function useBudgetSimulator(): UseBudgetSimulatorReturn {
       }
     }
 
+    // Include inline bidSavingAmount attached to planned (unsettled) general BudgetEntries without double-counting
+    if (budgetEntries && budgetEntries.length > 0) {
+      const catById = new Map<string, BudgetCategory>();
+      for (let i = 0; i < categories.length; i++) {
+        catById.set(categories[i].id, categories[i]);
+      }
+      for (let i = 0; i < budgetEntries.length; i++) {
+        const be = budgetEntries[i];
+        if (!be.isPlanned || be.isSettled) continue;
+        if (be.actionType && be.actionType !== 'general') continue;
+        const inlineSaving = Math.max(0, be.bidSavingAmount || 0);
+        if (inlineSaving <= 0) continue;
+        const cat = catById.get(be.categoryId);
+        const dp = cat?.detailedProject || '기타';
+        const st = cat?.statItem || '일반';
+        const target = map.get(`${dp}::${st}`);
+        if (target) {
+          target.simulatedBidSaving += inlineSaving;
+        }
+      }
+    }
+
     // Convert map to summary objects
     const results: StatItemSimulationSummary[] = [];
     for (const val of map.values()) {
@@ -758,7 +781,7 @@ export function useBudgetSimulator(): UseBudgetSimulatorReturn {
       if (dpComp !== 0) return dpComp;
       return a.statItem.localeCompare(b.statItem);
     });
-  }, [categories, getCategoryStats, mergedEntries]);
+  }, [categories, budgetEntries, getCategoryStats, mergedEntries]);
 
   const projectSummaries = useMemo<ProjectSimulationSummary[]>(() => {
     if (!statItemSummaries || statItemSummaries.length === 0) return [];

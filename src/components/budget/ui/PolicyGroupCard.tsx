@@ -7,14 +7,13 @@ import { CategoryStats } from '@/hooks/useBudget';
 import { BudgetCategoryCardItem } from './BudgetCategoryCardItem';
 import { InlineEditCell } from './InlineEditCell';
 import { useVirtualList } from '@/hooks/useVirtualList';
-import { useDocumentVisibility } from '@/hooks/useDocumentVisibility';
 
 function formatN(n: number) { return n.toLocaleString('ko-KR'); }
 
 export const ACTION_TYPE_CONFIG: Record<BudgetActionType, { label: string; badge: string; badgeBg: string; icon: React.ElementType }> = {
-  general: { label: '일반 지출', badge: '일반', badgeBg: 'bg-blue-100 text-blue-700', icon: FileCheck },
+  general: { label: '일반지출', badge: '일반지출', badgeBg: 'bg-blue-100 text-blue-700', icon: FileCheck },
   issuance: { label: '일상경비 교부', badge: '교부', badgeBg: 'bg-amber-100 text-amber-700', icon: FilePlus2 },
-  daily_expense: { label: '일상경비 지출', badge: '경비지출', badgeBg: 'bg-teal-100 text-teal-700', icon: FileCheck },
+  daily_expense: { label: '일상경비지급', badge: '일상경비지급', badgeBg: 'bg-teal-100 text-teal-700', icon: FileCheck },
   bid_saving: { label: '낙찰차액 (집행유보)', badge: '낙찰차액', badgeBg: 'bg-violet-100 text-violet-700', icon: Lock },
   transfer: { label: '이용/전용', badge: '이용/전용', badgeBg: 'bg-purple-100 text-purple-700', icon: RefreshCw },
   correction: { label: '정정', badge: '정정', badgeBg: 'bg-orange-100 text-orange-700', icon: Pencil },
@@ -34,6 +33,11 @@ interface PolicyGroupCardProps {
   updateCategory?: (id: string, updates: Partial<BudgetCategory>) => void;
   updateEntry?: (id: string, updates: Partial<BudgetEntry>) => void;
   hidePolicyHeader?: boolean;
+  defaultOpen?: boolean;
+  focusCategoryId?: string | null;
+  expandAllSignal?: { seq: number; open: boolean } | null;
+  onAddEntryForCategory?: (cat: BudgetCategory) => void;
+  onOpenLedger?: () => void;
   simulationEntries?: SimulationEntry[];
   onEditSimEntry?: (entry: SimulationEntry) => void;
   onDeleteSimEntry?: (id: string) => void;
@@ -47,6 +51,11 @@ function arePolicyGroupCardPropsEqual(
 ): boolean {
   if (prevProps === nextProps) return true;
   if (prevProps.hidePolicyHeader !== nextProps.hidePolicyHeader) return false;
+  if (prevProps.defaultOpen !== nextProps.defaultOpen) return false;
+  if (prevProps.focusCategoryId !== nextProps.focusCategoryId) return false;
+  if (prevProps.expandAllSignal !== nextProps.expandAllSignal) return false;
+  if (prevProps.onAddEntryForCategory !== nextProps.onAddEntryForCategory) return false;
+  if (prevProps.onOpenLedger !== nextProps.onOpenLedger) return false;
   if (prevProps.deleteCategory !== nextProps.deleteCategory) return false;
   if (prevProps.deleteEntry !== nextProps.deleteEntry) return false;
   if (prevProps.openEditCat !== nextProps.openEditCat) return false;
@@ -127,7 +136,8 @@ function arePolicyGroupCardPropsEqual(
         p.docRegNum !== n.docRegNum ||
         p.isPlanned !== n.isPlanned ||
         p.isSettled !== n.isSettled ||
-        p.actionType !== n.actionType
+        p.actionType !== n.actionType ||
+        p.bidSavingAmount !== n.bidSavingAmount
       ) {
         return false;
       }
@@ -152,17 +162,42 @@ const PolicyGroupCardComponent = ({
   updateCategory,
   updateEntry,
   hidePolicyHeader = false,
+  defaultOpen = false,
+  focusCategoryId = null,
+  expandAllSignal = null,
+  onAddEntryForCategory,
+  onOpenLedger,
   simulationEntries,
   onEditSimEntry,
   onDeleteSimEntry,
   onSettleSimEntry,
   onAddSimEntryForCategory,
 }: PolicyGroupCardProps) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
+  const [showGroupEntries, setShowGroupEntries] = useState<boolean>(false);
   const [showAllEntries, setShowAllEntries] = useState(false);
   const [activeCellId, setActiveCellId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const isVisible = useDocumentVisibility();
+
+  const [prevDefaultOpen, setPrevDefaultOpen] = useState(defaultOpen);
+  if (defaultOpen !== prevDefaultOpen) {
+    setPrevDefaultOpen(defaultOpen);
+    if (defaultOpen) setIsOpen(true);
+  }
+
+  const [prevExpandSeq, setPrevExpandSeq] = useState<number>(expandAllSignal?.seq ?? 0);
+  if (expandAllSignal && expandAllSignal.seq !== prevExpandSeq) {
+    setPrevExpandSeq(expandAllSignal.seq);
+    setIsOpen(true);
+  }
+
+  const [prevFocusCatId, setPrevFocusCatId] = useState<string | null>(focusCategoryId);
+  if (focusCategoryId !== prevFocusCatId) {
+    setPrevFocusCatId(focusCategoryId);
+    if (focusCategoryId && group.cats.some((c) => c.id === focusCategoryId)) {
+      setIsOpen(true);
+    }
+  }
 
   const { policyName, cats } = group;
 
@@ -238,6 +273,17 @@ const PolicyGroupCardComponent = ({
     let gActiveSimTotal = 0;
     let gActiveBidSavingCount = 0;
     let gActiveBidSavingTotal = 0;
+    for (let i = 0; i < gEntries.length; i++) {
+      const e = gEntries[i];
+      if (e.isPlanned) continue;
+      if (e.actionType === 'bid_saving') {
+        gActiveBidSavingCount += 1;
+        gActiveBidSavingTotal += e.amount || 0;
+      } else if ((!e.actionType || e.actionType === 'general') && (e.bidSavingAmount || 0) > 0) {
+        gActiveBidSavingCount += 1;
+        gActiveBidSavingTotal += e.bidSavingAmount || 0;
+      }
+    }
     if (simulationEntries && simulationEntries.length > 0) {
       for (let i = 0; i < simulationEntries.length; i++) {
         const sim = simulationEntries[i];
@@ -476,27 +522,33 @@ const PolicyGroupCardComponent = ({
                 </div>
               </div>
 
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${isOpen ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-400 group-hover:bg-slate-100 group-hover:text-slate-600'}`}>
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 border ${isOpen ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)] border-[var(--color-primary-border)]' : 'bg-slate-50 text-slate-400 border-transparent group-hover:bg-slate-100 group-hover:text-slate-600'}`}>
                 {isOpen ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
               </div>
             </div>
           </div>
           
-          {/* Minimalist Thin Progress Bar */}
-          <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden flex" title={`집행률: ${usageRate.toFixed(1)}% | 미집행률: ${(totalBudget > 0 ? (remaining / totalBudget * 100) : 0).toFixed(1)}%`}>
+          {/* Minimalist Thin Progress Bar (Zero layout-reflow width transition) */}
+          <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden flex" title={`집행률: ${usageRate.toFixed(1)}%${activeBidSavingTotal > 0 ? ` | 유보율: ${(totalBudget > 0 ? (activeBidSavingTotal / totalBudget * 100) : 0).toFixed(1)}%` : ''} | 미집행률: ${(totalBudget > 0 ? (remaining / totalBudget * 100) : 0).toFixed(1)}%`}>
             <div 
-              className={`h-full ${isVisible ? 'transition-[width] duration-500 ease-out' : ''} ${
+              className={`h-full progress-fill ${
                 usageRate >= 95 
                   ? 'bg-rose-500' 
                   : usageRate >= 80 
                     ? 'bg-amber-500' 
-                    : 'bg-slate-800'
+                    : 'bg-slate-700'
               }`} 
               style={{ width: `${Math.min(100, usageRate)}%` }} 
             />
+            {activeBidSavingTotal > 0 && totalBudget > 0 && (
+              <div
+                className="h-full progress-fill bg-violet-500/80"
+                style={{ width: `${Math.max(0, Math.min(100 - Math.min(100, usageRate), (activeBidSavingTotal / totalBudget) * 100))}%` }}
+              />
+            )}
             <div 
-              className={`h-full bg-emerald-500/60 ${isVisible ? 'transition-[width] duration-500' : ''}`} 
-              style={{ width: `${Math.max(0, Math.min(100 - Math.min(100, usageRate), totalBudget > 0 ? (remaining / totalBudget * 100) : 0))}%` }} 
+              className="h-full progress-fill bg-emerald-500/60" 
+              style={{ width: `${Math.max(0, Math.min(100 - Math.min(100, usageRate) - (totalBudget > 0 ? (activeBidSavingTotal / totalBudget) * 100 : 0), totalBudget > 0 ? (remaining / totalBudget * 100) : 0))}%` }} 
             />
           </div>
         </div>
@@ -532,7 +584,7 @@ const PolicyGroupCardComponent = ({
                 <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 mb-3 pb-2.5 border-b border-slate-200/60">
                   {/* Zone 1: Detail Project Name, Hierarchy Tags & Action Buttons */}
                   <div className="flex items-center gap-2 flex-wrap">
-                    <div className="w-1.5 h-5 rounded-full bg-slate-800 shrink-0" />
+                    <div className="w-1.5 h-5 rounded-full bg-[var(--color-primary)] shrink-0" />
                     <span className={`font-black text-slate-900 tracking-tight ${hidePolicyHeader ? 'text-xl' : 'text-[17px]'}`}>
                       {detailName}
                     </span>
@@ -611,20 +663,6 @@ const PolicyGroupCardComponent = ({
                       </span>
                     </span>
 
-                    {/* Compact Progress Bar */}
-                    <div className="w-16 h-2 bg-slate-200/70 rounded-full overflow-hidden inline-flex items-center shrink-0" title={`집행률: ${detailUsageRate.toFixed(1)}% | 미집행률: ${detailRemainingRate.toFixed(1)}%`}>
-                      <div 
-                        className={`h-full transition-colors duration-300 ${
-                          detailUsageRate >= 95 ? 'bg-rose-500' : detailUsageRate >= 80 ? 'bg-amber-500' : 'bg-slate-800'
-                        }`} 
-                        style={{ width: `${Math.min(100, detailUsageRate)}%` }} 
-                      />
-                      <div 
-                        className="h-full bg-emerald-500/70 transition-colors duration-300" 
-                        style={{ width: `${Math.max(0, Math.min(100 - Math.min(100, detailUsageRate), detailRemainingRate))}%` }} 
-                      />
-                    </div>
-
                     {detailDailyIssued > 0 && (
                       <span className="text-[13px] font-semibold text-amber-800 bg-amber-50/80 border border-amber-200/70 px-2.5 py-1 rounded-md flex items-center gap-1">
                         일상경비: 교부 {formatN(detailDailyIssued)}원 | 지출 {formatN(detailDailySpent)}원
@@ -651,10 +689,13 @@ const PolicyGroupCardComponent = ({
                         catEntries={catEntries}
                         isFirst={isFirst}
                         isLast={isLast}
+                        isFocused={focusCategoryId === cat.id}
+                        expandAllSignal={expandAllSignal}
                         onSwapCat={updateCategory ? handleSwapCat : undefined}
                         onEditCat={openEditCat}
                         onDeleteCat={deleteCategory}
                         onEditEntry={openEditEntry}
+                        onAddEntryForCategory={onAddEntryForCategory}
                         updateCategory={updateCategory}
                         updateEntry={updateEntry}
                         catSimEntries={catSimEntries}
@@ -675,29 +716,51 @@ const PolicyGroupCardComponent = ({
           )}
           
           {groupEntries.length > 0 && (
-            <div className="pt-4 space-y-2.5 mt-2">
-              <div className="flex items-center justify-between mb-2 px-1">
-                <div className="text-[15px] font-black text-slate-600 uppercase tracking-wider">
-                  지출 내역 {groupEntries.length > 6 ? `(총 ${groupEntries.length}건)` : ''}
+            <div className="pt-3 mt-1">
+              <div className="flex items-center justify-between gap-2 flex-wrap px-1">
+                <button
+                  type="button"
+                  onClick={() => setShowGroupEntries((prev) => !prev)}
+                  aria-expanded={showGroupEntries}
+                  className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-bold text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                >
+                  {showGroupEntries ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  <span>최근 지출 내역</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono tabular-nums text-[11px]">
+                    {groupEntries.length}건
+                  </span>
+                </button>
+                <div className="flex items-center gap-1.5">
+                  {showGroupEntries && groupEntries.length > 6 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllEntries(prev => !prev)}
+                      className="text-xs bg-white border border-slate-200/90 text-slate-700 px-2.5 py-1 rounded-md cursor-pointer hover:bg-slate-50 font-semibold transition-colors"
+                    >
+                      {showAllEntries ? '간략히 보기' : `전체 ${groupEntries.length}건`}
+                    </button>
+                  )}
+                  {onOpenLedger && (
+                    <button
+                      type="button"
+                      onClick={onOpenLedger}
+                      className="text-xs bg-white border border-slate-200/90 text-slate-700 hover:text-[var(--color-primary-dark)] hover:border-[var(--color-primary-border)] px-2.5 py-1 rounded-md cursor-pointer font-semibold transition-colors"
+                    >
+                      전체 원장 대조 →
+                    </button>
+                  )}
                 </div>
-                {groupEntries.length > 6 && (
-                  <button 
-                    onClick={() => setShowAllEntries(prev => !prev)}
-                    className="text-xs bg-white border border-slate-200/90 text-slate-700 px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 font-bold transition-colors"
-                  >
-                    {showAllEntries ? '간략히 보기' : '모두 보기'}
-                  </button>
-                )}
               </div>
               
-              <div className={`space-y-2 ${showAllEntries ? 'max-h-[600px] overflow-y-auto pr-1 scrollbar-hide' : ''}`}>
+              {showGroupEntries && (
+              <div className={`mt-2.5 space-y-2 ${showAllEntries ? 'max-h-[600px] overflow-y-auto pr-1 scrollbar-hide' : ''}`}>
                 {visibleGroupEntries.map(entry => {
                   const cfg = ACTION_TYPE_CONFIG[entry.actionType || 'general'] || ACTION_TYPE_CONFIG['general'];
                   const parentCat = catMap[entry.categoryId];
                   return (
                     <div key={entry.id} className="vlds-cv-row flex items-center text-[15px] group bg-white py-2.5 px-3.5 rounded-lg border border-slate-200/70 hover:border-slate-300 transition-colors relative">
                       <div className="w-[70px] flex-shrink-0">
-                        <span className={`px-2 py-1 rounded text-[13px] font-bold border whitespace-nowrap ${cfg.badge === '경비지출' ? 'bg-teal-50/70 text-teal-700 border-teal-200/70' : cfg.badge === '교부' ? 'bg-amber-50/70 text-amber-700 border-amber-200/70' : 'bg-slate-50 text-slate-700 border-slate-200/80'}`}>{cfg.badge}</span>
+                        <span className={`px-2 py-1 rounded text-[13px] font-bold border whitespace-nowrap ${cfg.badge === '일상경비지급' ? 'bg-teal-50/70 text-teal-700 border-teal-200/70' : cfg.badge === '교부' ? 'bg-amber-50/70 text-amber-700 border-amber-200/70' : 'bg-slate-50 text-slate-700 border-slate-200/80'}`}>{cfg.badge}</span>
                       </div>
                       <div className="w-[180px] hidden sm:flex flex-col justify-center flex-shrink-0 pr-3 leading-tight">
                         <span className="text-[13px] font-bold text-slate-800 whitespace-nowrap truncate" title={parentCat ? `${parentCat.unitProject} > ${parentCat.detailedProject}` : ''}>
@@ -782,6 +845,7 @@ const PolicyGroupCardComponent = ({
                   );
                 })}
               </div>
+              )}
             </div>
           )}
         </div>

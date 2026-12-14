@@ -9,7 +9,7 @@ import { SimulationResultTable } from './ui/SimulationResultTable';
 import { SimulationSettleModal } from './ui/SimulationSettleModal';
 import { SimulationEntry } from '@/types';
 import { SectionHeader } from '@/components/ui';
-import { Sparkles, RotateCcw, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { Sparkles, RotateCcw, ShieldAlert } from 'lucide-react';
 export const BudgetSimulator: React.FC = React.memo(() => {
   const {
     categories,
@@ -97,15 +97,10 @@ export const BudgetSimulator: React.FC = React.memo(() => {
           }
           actions={
             <>
-              {deficitProjectsCount > 0 ? (
+              {deficitProjectsCount > 0 && (
                 <div className="flex items-center gap-1.5 px-3.5 py-2 bg-rose-50 border border-rose-200/80 rounded-lg text-rose-700 text-xs font-bold">
                   <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
                   <span>{deficitProjectsCount}개 사업 초과 경고</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50/80 border border-emerald-200/70 rounded-lg text-emerald-700 text-xs font-bold">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>전 사업 잔액 안전</span>
                 </div>
               )}
 

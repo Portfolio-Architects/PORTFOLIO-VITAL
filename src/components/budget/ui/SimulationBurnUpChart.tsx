@@ -13,6 +13,7 @@ import {
   ReferenceLine,
 } from 'recharts';
 import { BudgetCategory, BudgetEntry, SimulationEntry, ProjectSimulationSummary } from '@/types';
+import { VLDS_CHART_PALETTE } from '@/lib/vlds-colors';
 import { TrendingUp, AlertTriangle, CheckCircle2, Filter } from 'lucide-react';
 
 export interface SimulationBurnUpChartProps {
@@ -140,12 +141,22 @@ export const SimulationBurnUpChart: React.FC<SimulationBurnUpChartProps> = React
         }
       }
     }
+    // Include bid savings recorded on actual/planned BudgetEntries (standalone !isPlanned bid_saving + inline bidSavingAmount)
+    for (let i = 0; i < budgetEntries.length; i++) {
+      const be = budgetEntries[i];
+      if (!validCategoryIds.has(be.categoryId)) continue;
+      if (!be.isPlanned && be.actionType === 'bid_saving') {
+        bidSavingSum += be.amount || 0;
+      } else if ((!be.actionType || be.actionType === 'general') && (!be.isPlanned || !be.isSettled) && (be.bidSavingAmount || 0) > 0) {
+        bidSavingSum += be.bidSavingAmount || 0;
+      }
+    }
     return {
       totalSimulatedExpenditure: totalSum,
       generalSimulatedExpenditure: generalSum,
       totalBidSaving: bidSavingSum,
     };
-  }, [entries, selectedProject]);
+  }, [entries, budgetEntries, validCategoryIds, selectedProject]);
 
   // Monthly Execution & Projected Burn-Up Trend
   const { chartData, currentRate, finalProjectedRate, isOverBudget } = useMemo(() => {
@@ -162,7 +173,7 @@ export const SimulationBurnUpChart: React.FC<SimulationBurnUpChartProps> = React
         monthIdx = (e.date.charCodeAt(5) - 48) * 10 + (e.date.charCodeAt(6) - 48) - 1;
       }
 
-      if (!e.isPlanned && e.actionType !== 'settle' && e.actionType !== 'daily_expense') {
+      if (!e.isPlanned && e.actionType !== 'settle' && e.actionType !== 'daily_expense' && e.actionType !== 'bid_saving') {
         if (monthIdx >= 0 && monthIdx < 12) {
           const amt = e.actionType === 'transfer'
             ? (e.transferDirection === 'out' ? e.amount : -e.amount)
@@ -307,24 +318,24 @@ export const SimulationBurnUpChart: React.FC<SimulationBurnUpChartProps> = React
           <ComposedChart data={chartData} margin={{ top: 20, right: 15, left: -15, bottom: 0 }}>
             <defs>
               <linearGradient id="colorSimulationActual" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#0f172a" stopOpacity={0.12} />
-                <stop offset="95%" stopColor="#0f172a" stopOpacity={0} />
+                <stop offset="5%" stopColor={VLDS_CHART_PALETTE.trendSimActual} stopOpacity={0.11} />
+                <stop offset="95%" stopColor={VLDS_CHART_PALETTE.trendSimActual} stopOpacity={0} />
               </linearGradient>
             </defs>
 
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={VLDS_CHART_PALETTE.gridStroke} />
             <XAxis
               dataKey="name"
               axisLine={false}
               tickLine={false}
-              tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 600 }}
+              tick={{ fontSize: 10, fill: VLDS_CHART_PALETTE.axisTick, fontWeight: 600 }}
               dy={8}
             />
             <YAxis
               domain={[0, yAxisMax]}
               axisLine={false}
               tickLine={false}
-              tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 600 }}
+              tick={{ fontSize: 10, fill: VLDS_CHART_PALETTE.axisTick, fontWeight: 600 }}
               tickFormatter={(val) => `${val}%`}
             />
             <RechartsTooltip content={<CustomSimulationTooltip />} />
@@ -332,21 +343,21 @@ export const SimulationBurnUpChart: React.FC<SimulationBurnUpChartProps> = React
             {/* 100% 예산 한도선 */}
             <ReferenceLine
               y={100}
-              stroke={isOverBudget ? '#e11d48' : '#cbd5e1'}
+              stroke={isOverBudget ? VLDS_CHART_PALETTE.trendDeadline : VLDS_CHART_PALETTE.trendLimitNeutral}
               strokeDasharray="3 3"
-              strokeWidth={isOverBudget ? 1.5 : 1}
-              label={isOverBudget ? { value: '예산 한도 (100%)', fill: '#e11d48', fontSize: 9, fontWeight: 'bold', position: 'insideTopRight' } : undefined}
+              strokeWidth={isOverBudget ? 1.4 : 1}
+              label={isOverBudget ? { value: '예산 한도 (100%)', fill: VLDS_CHART_PALETTE.trendDeadline, fontSize: 9, fontWeight: 'bold', position: 'insideTopRight' } : undefined}
             />
 
             {/* 11월 예산 마감 가이드라인 */}
             <ReferenceLine
               x="Nov"
-              stroke="#e11d48"
+              stroke={VLDS_CHART_PALETTE.trendDeadline}
               strokeDasharray="4 4"
               strokeWidth={1.2}
               label={{
                 value: '11월 마감 (100%)',
-                fill: '#e11d48',
+                fill: VLDS_CHART_PALETTE.trendDeadline,
                 fontSize: 9,
                 fontWeight: 'bold',
                 position: 'insideTop',
@@ -358,7 +369,7 @@ export const SimulationBurnUpChart: React.FC<SimulationBurnUpChartProps> = React
             <Line
               type="monotone"
               dataKey="targetRate"
-              stroke="#cbd5e1"
+              stroke={VLDS_CHART_PALETTE.trendLimitNeutral}
               strokeWidth={1.5}
               strokeDasharray="5 5"
               dot={false}
@@ -371,11 +382,11 @@ export const SimulationBurnUpChart: React.FC<SimulationBurnUpChartProps> = React
             <Area
               type="monotone"
               dataKey="actualRate"
-              stroke="#0f172a"
+              stroke={VLDS_CHART_PALETTE.trendSimActual}
               strokeWidth={2}
               fillOpacity={1}
               fill="url(#colorSimulationActual)"
-              activeDot={{ r: 4, fill: '#0f172a', stroke: '#fff', strokeWidth: 2 }}
+              activeDot={{ r: 4, fill: VLDS_CHART_PALETTE.trendSimActual, stroke: '#fcfcfb', strokeWidth: 2 }}
               isAnimationActive={false}
               name="현재 실집행"
             />
@@ -384,11 +395,11 @@ export const SimulationBurnUpChart: React.FC<SimulationBurnUpChartProps> = React
             <Line
               type="monotone"
               dataKey="projectedRate"
-              stroke="#4f46e5"
+              stroke={VLDS_CHART_PALETTE.trendSimProjected}
               strokeWidth={2}
               strokeDasharray="4 4"
-              dot={{ r: 3, fill: '#4f46e5', stroke: '#fff', strokeWidth: 1.5 }}
-              activeDot={{ r: 5, fill: '#4f46e5', stroke: '#fff', strokeWidth: 2 }}
+              dot={{ r: 3, fill: VLDS_CHART_PALETTE.trendSimProjected, stroke: '#fcfcfb', strokeWidth: 1.5 }}
+              activeDot={{ r: 5, fill: VLDS_CHART_PALETTE.trendSimProjected, stroke: '#fcfcfb', strokeWidth: 2 }}
               isAnimationActive={false}
               name="예정액 반영 예상"
             />
@@ -399,7 +410,7 @@ export const SimulationBurnUpChart: React.FC<SimulationBurnUpChartProps> = React
       {/* 3. Bottom Legend Indicators */}
       <div className="flex items-center justify-center gap-4 sm:gap-6 pt-2.5 text-xs text-slate-500 font-medium border-t border-slate-100 flex-wrap">
         <div className="flex items-center gap-1.5">
-          <span className="w-3 h-1 bg-slate-900 rounded-full" />
+          <span className="w-3 h-1 bg-slate-700 rounded-full" />
           <span>실제 누적 소진율 (1~9월 실적)</span>
         </div>
         <div className="flex items-center gap-1.5">

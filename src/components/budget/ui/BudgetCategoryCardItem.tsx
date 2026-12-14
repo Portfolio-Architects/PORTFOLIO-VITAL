@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { BudgetCategory, BudgetEntry, SimulationEntry } from '@/types';
 import { CategoryStats } from '@/hooks/useBudget';
-import { ChevronDown, Pencil, Trash2, ArrowUp, ArrowDown, FileCheck, CheckCircle2, CalendarClock, Plus, Lock } from 'lucide-react';
+import { ChevronDown, Pencil, Trash2, ArrowUp, ArrowDown, FileCheck, CheckCircle2, CalendarClock, Plus, Lock, FilePlus2 } from 'lucide-react';
 import { InlineEditCell } from './InlineEditCell';
-import { useDocumentVisibility } from '@/hooks/useDocumentVisibility';
 
 function formatN(n: number) { return n.toLocaleString('ko-KR'); }
 
@@ -15,10 +14,13 @@ export interface BudgetCategoryCardItemProps {
   catEntries: BudgetEntry[];
   isFirst: boolean;
   isLast: boolean;
+  isFocused?: boolean;
+  expandAllSignal?: { seq: number; open: boolean } | null;
   onSwapCat?: (catId: string, dir: -1 | 1) => void;
   onEditCat: (cat: BudgetCategory) => void;
   onDeleteCat: (id: string) => void;
   onEditEntry: (entry: BudgetEntry) => void;
+  onAddEntryForCategory?: (cat: BudgetCategory) => void;
   updateCategory?: (id: string, updates: Partial<BudgetCategory>) => void;
   updateEntry?: (id: string, updates: Partial<BudgetEntry>) => void;
   catSimEntries?: SimulationEntry[];
@@ -34,10 +36,13 @@ function areBudgetCategoryCardItemPropsEqual(
 ): boolean {
   if (prevProps.isFirst !== nextProps.isFirst) return false;
   if (prevProps.isLast !== nextProps.isLast) return false;
+  if (prevProps.isFocused !== nextProps.isFocused) return false;
+  if (prevProps.expandAllSignal !== nextProps.expandAllSignal) return false;
   if (prevProps.onSwapCat !== nextProps.onSwapCat) return false;
   if (prevProps.onEditCat !== nextProps.onEditCat) return false;
   if (prevProps.onDeleteCat !== nextProps.onDeleteCat) return false;
   if (prevProps.onEditEntry !== nextProps.onEditEntry) return false;
+  if (prevProps.onAddEntryForCategory !== nextProps.onAddEntryForCategory) return false;
   if (prevProps.updateCategory !== nextProps.updateCategory) return false;
   if (prevProps.updateEntry !== nextProps.updateEntry) return false;
   if (prevProps.onEditSimEntry !== nextProps.onEditSimEntry) return false;
@@ -111,7 +116,8 @@ function areBudgetCategoryCardItemPropsEqual(
       pEntries[i].purpose !== nEntries[i].purpose ||
       pEntries[i].isPlanned !== nEntries[i].isPlanned ||
       pEntries[i].isSettled !== nEntries[i].isSettled ||
-      pEntries[i].actionType !== nEntries[i].actionType
+      pEntries[i].actionType !== nEntries[i].actionType ||
+      pEntries[i].bidSavingAmount !== nEntries[i].bidSavingAmount
     ) {
       return false;
     }
@@ -142,10 +148,13 @@ const BudgetCategoryCardItemComponent = ({
   catEntries,
   isFirst,
   isLast,
+  isFocused = false,
+  expandAllSignal = null,
   onSwapCat,
   onEditCat,
   onDeleteCat,
   onEditEntry,
+  onAddEntryForCategory,
   updateCategory,
   updateEntry,
   catSimEntries,
@@ -154,11 +163,36 @@ const BudgetCategoryCardItemComponent = ({
   onSettleSimEntry,
   onAddSimEntryForCategory,
 }: BudgetCategoryCardItemProps) => {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState<boolean>(isFocused);
+  const [detailTab, setDetailTab] = useState<'ledger' | 'basis'>(() => {
+    const hasLedger = (catEntries?.length || 0) > 0 || (catSimEntries?.length || 0) > 0;
+    return hasLedger ? 'ledger' : 'basis';
+  });
   const [activeCellId, setActiveCellId] = useState<string | null>(null);
-  const isVisible = useDocumentVisibility();
+  const cardRef = useRef<HTMLDivElement>(null);
 
-  const { activeSimEntries, activeSimTotal, activeSimDailyTotal, activeBidSavingEntries, activeBidSavingTotal } = useMemo(() => {
+  const [prevIsFocused, setPrevIsFocused] = useState<boolean>(isFocused);
+  if (isFocused !== prevIsFocused) {
+    setPrevIsFocused(isFocused);
+    if (isFocused) {
+      setIsExpanded(true);
+      setDetailTab('ledger');
+    }
+  }
+
+  const [prevExpandSeq, setPrevExpandSeq] = useState<number>(expandAllSignal?.seq ?? 0);
+  if (expandAllSignal && expandAllSignal.seq !== prevExpandSeq) {
+    setPrevExpandSeq(expandAllSignal.seq);
+    setIsExpanded(expandAllSignal.open);
+  }
+
+  useEffect(() => {
+    if (isFocused && cardRef.current && typeof cardRef.current.scrollIntoView === 'function') {
+      cardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [isFocused]);
+
+  const { activeSimEntries, activeSimTotal, activeSimDailyTotal, activeBidSavingEntries, activeBidSavingTotal, totalBidSavingCount, totalBidSavingAmount } = useMemo(() => {
     const list = catSimEntries || [];
     const active: SimulationEntry[] = [];
     const bidSavings: SimulationEntry[] = [];
@@ -180,14 +214,29 @@ const BudgetCategoryCardItemComponent = ({
         }
       }
     }
+    let entryBidCount = 0;
+    let entryBidTotal = 0;
+    for (let i = 0; i < catEntries.length; i++) {
+      const e = catEntries[i];
+      if (e.isPlanned) continue;
+      if (e.actionType === 'bid_saving') {
+        entryBidCount += 1;
+        entryBidTotal += e.amount || 0;
+      } else if ((!e.actionType || e.actionType === 'general') && (e.bidSavingAmount || 0) > 0) {
+        entryBidCount += 1;
+        entryBidTotal += e.bidSavingAmount || 0;
+      }
+    }
     return {
       activeSimEntries: active,
       activeSimTotal: total,
       activeSimDailyTotal: daily,
       activeBidSavingEntries: bidSavings,
       activeBidSavingTotal: bidTotal,
+      totalBidSavingCount: bidSavings.length + entryBidCount,
+      totalBidSavingAmount: bidTotal + entryBidTotal,
     };
-  }, [catSimEntries]);
+  }, [catSimEntries, catEntries]);
 
   const { generalEntries, dailyExpenseEntries, totalIssuance, totalDailyExpense, dailyRemaining } = useMemo(() => {
     const gen: BudgetEntry[] = [];
@@ -281,15 +330,29 @@ const BudgetCategoryCardItemComponent = ({
 
   if (!stats) return null;
 
+  const ledgerCount = generalEntries.length + dailyExpenseEntries.length + (catSimEntries?.length || 0);
+  const basisCount = (cat.subItems?.length || 0) + (cat.fundingSplits?.length || 0);
+  const remainingRate = cat.totalBudget > 0 ? (stats.remaining / cat.totalBudget) * 100 : 0;
+
   return (
-    <div className="vlds-cv-card group/item relative bg-white border border-slate-200/80 rounded-xl p-4 hover:border-slate-300 transition-colors">
-      <div className={`flex items-center justify-between gap-2 ${isExpanded ? 'mb-3' : 'mb-0'}`}>
-        <div 
-          className="text-[15px] font-bold flex items-center gap-2.5 text-slate-800 cursor-pointer hover:text-indigo-600 transition-colors select-none min-w-0 flex-1" 
+    <div
+      ref={cardRef}
+      data-testid={`budget-category-card-${cat.id}`}
+      data-focused={isFocused ? 'true' : undefined}
+      className={`vlds-cv-card group/item relative bg-white rounded-xl p-4 transition-colors border ${
+        isFocused
+          ? 'border-[var(--color-primary-border)] ring-2 ring-[var(--color-primary)]/25'
+          : 'border-slate-200/80 hover:border-slate-300'
+      }`}
+    >
+      {/* 2-Column Aligned Category Header (Left: Identity & Badges | Right: Metrics & Always-Visible Quick Actions) */}
+      <div className={`flex flex-col xl:flex-row xl:items-center justify-between gap-3 ${isExpanded ? 'mb-3' : 'mb-0'}`}>
+        <div
+          className="text-[15px] font-bold flex items-center gap-2.5 text-slate-800 cursor-pointer hover:text-indigo-600 transition-colors select-none min-w-0 flex-1"
           onClick={() => setIsExpanded(prev => !prev)}
         >
-          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color || '#4A6CF7' }} />
-          <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color || 'var(--color-primary)' }} />
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
             {cat.formationItem && <span className="text-slate-400 font-mono text-[13px]">[{cat.formationItem}]</span>}
             <InlineEditCell
               cellId={`${cat.id}:statItem`}
@@ -304,16 +367,16 @@ const BudgetCategoryCardItemComponent = ({
             />
             {cat.managementProject && <span className="text-slate-500 font-semibold text-[13px]">({cat.managementProject})</span>}
 
-            {/* Minimalist summary pill: total budget, execution rate, remaining rate, remaining won */}
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-50 border border-slate-200/80 text-slate-600 text-xs sm:text-[13px] font-mono tabular-nums flex-wrap" title="예산 총액 / 집행률 / 미집행률 / 잔여액">
-              <span>예산 {formatN(cat.totalBudget)}원</span>
-              <span className="text-slate-300">|</span>
-              <span className="font-bold text-indigo-600">집행 {(stats.usageRate || 0).toFixed(1)}%</span>
-              <span className="text-slate-300">|</span>
-              <span className="font-bold text-emerald-700">미집행 {(cat.totalBudget > 0 ? (stats.remaining / cat.totalBudget * 100) : 0).toFixed(1)}%</span>
-              <span className="text-slate-300">|</span>
-              <span className={`font-black ${stats.remaining < 0 ? 'text-rose-600' : 'text-slate-900'}`}>잔여 {formatN(stats.remaining)}원</span>
-            </span>
+            {cat.budgetType && cat.budgetType !== '본예산' && (
+              <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0 border ${cat.budgetType === '간주예산' ? 'bg-purple-50/70 text-purple-700 border-purple-200/60' : 'bg-rose-50/70 text-rose-700 border-rose-200/60'}`}>
+                {cat.budgetType}
+              </span>
+            )}
+            {cat.fundingSource && cat.fundingSource.replace(/구비\(자체\)/g, '구비') !== '구비' && (
+              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0 border bg-slate-50 text-slate-600 border-slate-200/80">
+                {cat.fundingSource.replace(/구비\(자체\)/g, '구비')}
+              </span>
+            )}
 
             {activeSimEntries.length > 0 && (
               <span
@@ -327,53 +390,80 @@ const BudgetCategoryCardItemComponent = ({
                 )}
               </span>
             )}
-            {activeBidSavingEntries.length > 0 && (
+            {totalBidSavingCount > 0 && (
               <span
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-50 border border-violet-200/70 text-violet-800 text-xs font-mono tabular-nums font-bold"
-                title={`낙찰차액(집행유보) ${activeBidSavingEntries.length}건 · 총 ${formatN(activeBidSavingTotal)}원`}
+                title={`낙찰차액(집행유보) ${totalBidSavingCount}건 · 총 ${formatN(totalBidSavingAmount)}원`}
               >
                 <Lock size={11} className="shrink-0 text-violet-600" />
-                <span>낙찰차액 {activeBidSavingEntries.length}건 · {formatN(activeBidSavingTotal)}원</span>
+                <span>낙찰차액 {totalBidSavingCount}건 · {formatN(totalBidSavingAmount)}원</span>
               </span>
             )}
 
-            <div className={`text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}>
+            <div className={`text-slate-400 transition-transform ml-0.5 ${isExpanded ? 'rotate-180' : ''}`}>
               <ChevronDown size={15} />
             </div>
           </div>
-          {cat.budgetType && cat.budgetType !== '본예산' && (
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded ml-1 flex-shrink-0 border ${cat.budgetType === '간주예산' ? 'bg-purple-50/70 text-purple-700 border-purple-200/60' : 'bg-rose-50/70 text-rose-700 border-rose-200/60'}`}>
-              {cat.budgetType}
-            </span>
-          )}
-          {cat.fundingSource && cat.fundingSource.replace(/구비\(자체\)/g, '구비') !== '구비' && (
-            <span className="text-xs font-semibold px-2 py-0.5 rounded ml-0.5 flex-shrink-0 border bg-slate-50 text-slate-600 border-slate-200/80">
-              {cat.fundingSource.replace(/구비\(자체\)/g, '구비')}
-            </span>
-          )}
         </div>
-        <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover/item:opacity-100 transition-opacity flex-shrink-0">
-          {onAddSimEntryForCategory && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddSimEntryForCategory(cat);
-              }}
-              className="p-1.5 rounded hover:bg-indigo-50 text-indigo-500 hover:text-indigo-700 cursor-pointer"
-              title="이 통계목 지출 예정 등록"
-            >
-              <Plus size={13} />
-            </button>
-          )}
-          {onSwapCat && !isFirst && (
-            <button onClick={(e) => { e.stopPropagation(); onSwapCat(cat.id, -1); }} className="p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700" title="위로 이동"><ArrowUp size={13} /></button>
-          )}
-          {onSwapCat && !isLast && (
-            <button onClick={(e) => { e.stopPropagation(); onSwapCat(cat.id, 1); }} className="p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700" title="아래로 이동"><ArrowDown size={13} /></button>
-          )}
-          <button onClick={() => onEditCat(cat)} className="p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700" title="수정"><Pencil size={13} /></button>
-          <button onClick={() => onDeleteCat(cat.id)} className="p-1.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600" title="삭제"><Trash2 size={13} /></button>
+
+        {/* Right Column: Fixed Tabular Metrics Strip + Always-Visible Quick Actions */}
+        <div className="flex items-center justify-between xl:justify-end gap-2 flex-wrap shrink-0">
+          <span
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50/90 border border-slate-200/80 text-slate-600 text-xs sm:text-[13px] font-mono tabular-nums flex-wrap"
+            title="예산 총액 / 집행률 / 미집행률 / 잔여액"
+          >
+            <span>예산 {formatN(cat.totalBudget)}원</span>
+            <span className="text-slate-300">|</span>
+            <span className="font-bold text-indigo-600">집행 {(stats.usageRate || 0).toFixed(1)}%</span>
+            <span className="text-slate-300">|</span>
+            <span className="font-bold text-emerald-700">미집행 {remainingRate.toFixed(1)}%</span>
+            <span className="text-slate-300">|</span>
+            <span className={`font-black ${stats.remaining < 0 ? 'text-rose-600' : 'text-slate-900'}`}>잔여 {formatN(stats.remaining)}원</span>
+          </span>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {onAddEntryForCategory && (
+              <button
+                type="button"
+                data-testid={`cat-quick-add-entry-${cat.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddEntryForCategory(cat);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-900 text-xs font-bold transition-colors cursor-pointer"
+                title="이 통계목 지출 품의 등록"
+              >
+                <FilePlus2 size={12} />
+                <span>품의+</span>
+              </button>
+            )}
+            {onAddSimEntryForCategory && (
+              <button
+                type="button"
+                data-testid={`cat-quick-add-sim-${cat.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddSimEntryForCategory(cat);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--color-primary-soft)] hover:bg-indigo-100 border border-[var(--color-primary-border)] text-[var(--color-primary-dark)] text-xs font-bold transition-colors cursor-pointer"
+                title="이 통계목 지출 예정 등록"
+              >
+                <Plus size={12} />
+                <span>예정+</span>
+              </button>
+            )}
+
+            <div className="flex items-center gap-0.5 pl-1 ml-0.5 border-l border-slate-200/80">
+              {onSwapCat && !isFirst && (
+                <button type="button" onClick={(e) => { e.stopPropagation(); onSwapCat(cat.id, -1); }} className="p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer" title="위로 이동"><ArrowUp size={13} /></button>
+              )}
+              {onSwapCat && !isLast && (
+                <button type="button" onClick={(e) => { e.stopPropagation(); onSwapCat(cat.id, 1); }} className="p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer" title="아래로 이동"><ArrowDown size={13} /></button>
+              )}
+              <button type="button" onClick={(e) => { e.stopPropagation(); onEditCat(cat); }} className="p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer" title="수정"><Pencil size={13} /></button>
+              <button type="button" onClick={(e) => { e.stopPropagation(); onDeleteCat(cat.id); }} className="p-1.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer" title="삭제"><Trash2 size={13} /></button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -410,9 +500,18 @@ const BudgetCategoryCardItemComponent = ({
                 </span>
               </div>
               <div className="flex flex-col items-end">
-                <div className="flex items-center gap-1.5 mb-0.5">
+                <div className="flex items-center gap-1.5 mb-0.5 flex-wrap justify-end">
+                  {(stats.bidSaving || 0) > 0 && (
+                    <span
+                      className="text-xs font-bold font-mono tabular-nums px-2 py-0.5 rounded bg-violet-50 border border-violet-200/80 text-violet-800 inline-flex items-center gap-1"
+                      title={`낙찰차액 유보 ${formatN(stats.bidSaving || 0)}원`}
+                    >
+                      <Lock size={10} className="text-violet-600" />
+                      유보 {(cat.totalBudget > 0 ? ((stats.bidSaving || 0) / cat.totalBudget) * 100 : 0).toFixed(1)}%
+                    </span>
+                  )}
                   <span className="text-xs font-bold font-mono tabular-nums px-2 py-0.5 rounded bg-white border border-slate-200/80 text-emerald-700" title="통계목 미집행률(잔여율)">
-                    미집행 {(cat.totalBudget > 0 ? (stats.remaining / cat.totalBudget * 100) : 0).toFixed(1)}%
+                    미집행 {remainingRate.toFixed(1)}%
                   </span>
                   <span className="text-slate-500 font-semibold text-[13px]">잔여금액</span>
                 </div>
@@ -423,22 +522,56 @@ const BudgetCategoryCardItemComponent = ({
             </div>
 
             <div className="flex items-center gap-2.5">
-              <div className="flex-1 h-2 bg-slate-200/70 rounded-full overflow-hidden flex" title={`집행률: ${(stats.usageRate || 0).toFixed(1)}% | 미집행률: ${(cat.totalBudget > 0 ? (stats.remaining / cat.totalBudget * 100) : 0).toFixed(1)}%`}>
+              <div className="flex-1 h-2 bg-slate-200/70 rounded-full overflow-hidden flex" title={`집행률: ${(stats.usageRate || 0).toFixed(1)}%${(stats.bidSaving || 0) > 0 ? ` | 유보율: ${(cat.totalBudget > 0 ? ((stats.bidSaving || 0) / cat.totalBudget) * 100 : 0).toFixed(1)}%` : ''} | 미집행률: ${remainingRate.toFixed(1)}%`}>
                 <div 
-                  className={`h-full ${isVisible ? 'transition-[width] duration-500 ease-out' : ''} ${(stats.usageRate || 0) >= 95 ? 'bg-rose-500' : (stats.usageRate || 0) >= 80 ? 'bg-amber-500' : 'bg-slate-800'}`} 
+                  className={`h-full progress-fill ${(stats.usageRate || 0) >= 95 ? 'bg-rose-500' : (stats.usageRate || 0) >= 80 ? 'bg-amber-500' : 'bg-slate-700'}`} 
                   style={{ width: `${Math.min(100, stats.usageRate || 0)}%` }} 
                 />
+                {(stats.bidSaving || 0) > 0 && cat.totalBudget > 0 && (
+                  <div
+                    className="h-full progress-fill bg-violet-500/80"
+                    style={{ width: `${Math.max(0, Math.min(100 - Math.min(100, stats.usageRate || 0), ((stats.bidSaving || 0) / cat.totalBudget) * 100))}%` }}
+                  />
+                )}
                 <div 
-                  className={`h-full bg-emerald-500/60 ${isVisible ? 'transition-[width] duration-500' : ''}`} 
-                  style={{ width: `${Math.max(0, Math.min(100 - Math.min(100, stats.usageRate || 0), cat.totalBudget > 0 ? (stats.remaining / cat.totalBudget * 100) : 0))}%` }} 
+                  className="h-full progress-fill bg-emerald-500/60" 
+                  style={{ width: `${Math.max(0, Math.min(100 - Math.min(100, stats.usageRate || 0) - (cat.totalBudget > 0 ? ((stats.bidSaving || 0) / cat.totalBudget) * 100 : 0), remainingRate))}%` }} 
                 />
               </div>
               <span className="text-[12.5px] font-bold text-slate-600 w-12 text-right font-mono tabular-nums">{(stats.usageRate || 0).toFixed(1)}%</span>
             </div>
           </div>
 
-          {/* Calculation Basis (Sub-Items) */}
-          {cat.subItems && cat.subItems.length > 0 && (
+          {/* Internal 2-Tab Switcher: 지출 · 예정 (Default) vs 산출기초 · 재원 */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="inline-flex items-center gap-1 bg-slate-100/90 p-1 rounded-lg border border-slate-200/70">
+              <button
+                type="button"
+                onClick={() => setDetailTab('ledger')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                  detailTab === 'ledger'
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/80'
+                    : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                }`}
+              >
+                지출 · 예정 <span className="font-mono tabular-nums text-slate-400 ml-0.5">{ledgerCount}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailTab('basis')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                  detailTab === 'basis'
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/80'
+                    : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                }`}
+              >
+                산출기초 · 재원 <span className="font-mono tabular-nums text-slate-400 ml-0.5">{basisCount}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Calculation Basis (Sub-Items — Basis Tab) */}
+          {detailTab === 'basis' && cat.subItems && cat.subItems.length > 0 && (
             <div className="bg-white border border-slate-200/70 rounded-xl p-4">
               <div className="text-[15px] font-bold text-slate-600 mb-2.5 flex items-center gap-2">
                 <div className="w-1.5 h-4 bg-slate-400 rounded-full"/> 산출 기초 (세부 항목)
@@ -526,8 +659,14 @@ const BudgetCategoryCardItemComponent = ({
             </div>
           )}
 
-          {/* General Expenditure Entries */}
-          {generalEntries.length > 0 && (
+          {/* General Expenditure Entries (Ledger Tab) */}
+          {detailTab === 'ledger' && ledgerCount === 0 && (
+            <div className="py-5 px-4 bg-slate-50/70 border border-slate-200/70 rounded-xl text-center text-xs font-semibold text-slate-400">
+              등록 지출 · 예정 내역 없음
+            </div>
+          )}
+
+          {detailTab === 'ledger' && generalEntries.length > 0 && (
             <div className="bg-slate-50/50 border border-slate-200/70 rounded-xl p-4">
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-2.5 pb-2 border-b border-slate-200/60">
                 <div className="text-[14px] sm:text-[15px] font-bold text-slate-700 flex items-center gap-2">
@@ -537,17 +676,40 @@ const BudgetCategoryCardItemComponent = ({
                   <span className="text-slate-600">진행중 품의: <strong className="text-slate-900">{formatN(stats.planned)}</strong></span>
                   <span className="text-slate-300">|</span>
                   <span className="text-slate-600">완료된 지출: <strong className="text-indigo-600">{formatN(stats.generalSpent)}</strong></span>
+                  {(stats.bidSaving || 0) > 0 && (
+                    <>
+                      <span className="text-slate-300">|</span>
+                      <span className="text-violet-700">낙찰차액: <strong className="text-violet-800">{formatN(stats.bidSaving || 0)}</strong></span>
+                    </>
+                  )}
                   <span className="text-slate-300">|</span>
                   <span className="text-slate-700">일반 잔액: <strong className="text-slate-900">{formatN(stats.remaining)}</strong></span>
                 </div>
               </div>
               
               <div className="space-y-1.5">
-                {generalEntries.map(e => (
-                  <div key={e.id} className="flex justify-between items-center text-[15.5px] hover:bg-white py-2 px-2.5 rounded-md transition-colors border border-transparent hover:border-slate-200/80">
+                {generalEntries.map(e => {
+                  const isBidSavingEntry = e.actionType === 'bid_saving';
+                  const inlineBidSaving =
+                    (!e.actionType || e.actionType === 'general') && (e.bidSavingAmount || 0) > 0
+                      ? e.bidSavingAmount!
+                      : 0;
+                  return (
+                  <div key={e.id} className="flex justify-between items-center text-[15.5px] hover:bg-white py-2 px-2.5 rounded-md transition-colors border border-transparent hover:border-slate-200/80 gap-2">
                     <div className="flex gap-2.5 items-center truncate pr-2 min-w-0 flex-1">
-                      <span onClick={() => onEditEntry(e)} title="상세 모달 수정" className={`font-bold px-2 py-0.5 rounded text-xs cursor-pointer hover:opacity-80 shrink-0 ${e.isPlanned && !e.isSettled ? 'bg-amber-50 text-amber-700 border border-amber-200/80' : 'bg-slate-100 text-slate-700 border border-slate-200/80'}`}>
-                        {e.isPlanned && !e.isSettled ? '품의(원인행위)' : '실지출'}
+                      <span
+                        onClick={() => onEditEntry(e)}
+                        title="상세 모달 수정"
+                        className={`font-bold px-2 py-0.5 rounded text-xs cursor-pointer hover:opacity-80 shrink-0 ${
+                          isBidSavingEntry
+                            ? 'bg-violet-50 text-violet-800 border border-violet-200/80 inline-flex items-center gap-1'
+                            : e.isPlanned && !e.isSettled
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200/80'
+                              : 'bg-slate-100 text-slate-700 border border-slate-200/80'
+                        }`}
+                      >
+                        {isBidSavingEntry && <Lock size={10} className="text-violet-600 shrink-0" />}
+                        {isBidSavingEntry ? '낙찰차액' : e.isPlanned && !e.isSettled ? '품의(원인행위)' : '실지출'}
                       </span>
                       <span className="text-slate-400 font-mono text-[13px] shrink-0">{e.date.replace(/-/g, '.')}</span>
                       <InlineEditCell
@@ -562,30 +724,44 @@ const BudgetCategoryCardItemComponent = ({
                         className={`${e.purpose?.includes('(일상경비 교부)') ? 'text-amber-700 font-bold' : 'text-slate-800 font-semibold'} truncate`}
                       />
                     </div>
-                    <InlineEditCell
-                      cellId={`${e.id}:cat_amount`}
-                      value={e.amount}
-                      type="number"
-                      isEditing={activeCellId === `${e.id}:cat_amount`}
-                      onStartEdit={() => setActiveCellId(`${e.id}:cat_amount`)}
-                      onCancelEdit={() => setActiveCellId(null)}
-                      onSave={(newVal) => {
-                        const cleanNum = Number(String(newVal).replace(/,/g, '').trim());
-                        if (updateEntry) updateEntry(e.id, { amount: isNaN(cleanNum) ? 0 : cleanNum });
-                      }}
-                      onNavigate={(dir) => handleCellNavigate(`${e.id}:cat_amount`, dir)}
-                      displayFormatter={(v) => `${formatN(Number(v))}원`}
-                      className="font-bold text-slate-900 tabular-nums shrink-0 font-mono"
-                      inputClassName="w-32 text-right"
-                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      {inlineBidSaving > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onEditEntry(e)}
+                          title={`연계 낙찰차액 ${formatN(inlineBidSaving)}원`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-50 hover:bg-violet-100 border border-violet-200/80 text-violet-800 text-[11px] font-mono tabular-nums font-bold shrink-0 cursor-pointer transition-colors"
+                        >
+                          <Lock size={10} className="text-violet-600 shrink-0" />
+                          <span>낙찰차액 {formatN(inlineBidSaving)}원</span>
+                        </button>
+                      )}
+                      <InlineEditCell
+                        cellId={`${e.id}:cat_amount`}
+                        value={e.amount}
+                        type="number"
+                        isEditing={activeCellId === `${e.id}:cat_amount`}
+                        onStartEdit={() => setActiveCellId(`${e.id}:cat_amount`)}
+                        onCancelEdit={() => setActiveCellId(null)}
+                        onSave={(newVal) => {
+                          const cleanNum = Number(String(newVal).replace(/,/g, '').trim());
+                          if (updateEntry) updateEntry(e.id, { amount: isNaN(cleanNum) ? 0 : cleanNum });
+                        }}
+                        onNavigate={(dir) => handleCellNavigate(`${e.id}:cat_amount`, dir)}
+                        displayFormatter={(v) => `${formatN(Number(v))}원`}
+                        className={`font-bold tabular-nums shrink-0 font-mono ${isBidSavingEntry ? 'text-violet-700' : 'text-slate-900'}`}
+                        inputClassName="w-32 text-right"
+                      />
+                    </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* Daily Expense Entries */}
-          {(totalIssuance > 0 || totalDailyExpense > 0) && (
+          {/* Daily Expense Entries (Ledger Tab) */}
+          {detailTab === 'ledger' && (totalIssuance > 0 || totalDailyExpense > 0) && (
             <div className="bg-slate-50/50 border border-slate-200/70 rounded-xl p-4">
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-2.5 pb-2 border-b border-slate-200/60">
                 <div className="text-[14px] sm:text-[15px] font-bold text-slate-700 flex items-center gap-2">
@@ -642,8 +818,8 @@ const BudgetCategoryCardItemComponent = ({
             </div>
           )}
 
-          {/* Planned Simulation Entries Section */}
-          {catSimEntries && catSimEntries.length > 0 && (
+          {/* Planned Simulation Entries Section (Ledger Tab) */}
+          {detailTab === 'ledger' && catSimEntries && catSimEntries.length > 0 && (
             <div className="bg-indigo-50/40 border border-indigo-200/70 rounded-xl p-4">
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-2.5 pb-2 border-b border-indigo-200/60">
                 <div className="text-[14px] sm:text-[15px] font-bold text-indigo-950 flex items-center gap-2 flex-wrap">
@@ -765,8 +941,14 @@ const BudgetCategoryCardItemComponent = ({
             </div>
           )}
 
-          {/* Funding Splits */}
-          {cat.fundingSplits && cat.fundingSplits.length > 0 && (
+          {/* Funding Splits (Basis Tab) */}
+          {detailTab === 'basis' && basisCount === 0 && (
+            <div className="py-5 px-4 bg-slate-50/70 border border-slate-200/70 rounded-xl text-center text-xs font-semibold text-slate-400">
+              등록 산출기초 · 재원 내역 없음
+            </div>
+          )}
+
+          {detailTab === 'basis' && cat.fundingSplits && cat.fundingSplits.length > 0 && (
             <div className="bg-slate-50/50 border border-slate-200/70 rounded-xl p-4">
               <div className="text-[14px] font-bold text-slate-600 mb-2 flex items-center gap-1.5"><FileCheck size={14} className="text-slate-400"/> 재원 분할 내역</div>
               <div className="divide-y divide-slate-200/50">

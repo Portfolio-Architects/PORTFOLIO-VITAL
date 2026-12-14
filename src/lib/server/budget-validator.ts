@@ -117,8 +117,50 @@ export function computeDailyExpenseStats(entries: (BudgetEntry | any)[]): {
 }
 
 /**
+ * Pure helper: Computes bid saving (낙찰차액·집행유보) statistics from both
+ * standalone bid_saving entries and inline bidSavingAmount on general entries.
+ */
+export function computeBidSavingStats(entries: (BudgetEntry | any)[]): {
+  actualBidSaving: number;
+  plannedBidSaving: number;
+  totalBidSaving: number;
+} {
+  let actualBidSaving = 0;
+  let plannedBidSaving = 0;
+
+  for (const e of entries) {
+    const inlineSaving =
+      !e.actionType || e.actionType === 'general'
+        ? Math.max(0, Number(e.bidSavingAmount) || 0)
+        : 0;
+
+    if (e.isPlanned) {
+      if (!e.isSettled) {
+        if (e.actionType === 'bid_saving') {
+          plannedBidSaving += Number(e.amount) || 0;
+        } else if (inlineSaving > 0) {
+          plannedBidSaving += inlineSaving;
+        }
+      }
+    } else {
+      if (e.actionType === 'bid_saving') {
+        actualBidSaving += Number(e.amount) || 0;
+      } else if (inlineSaving > 0) {
+        actualBidSaving += inlineSaving;
+      }
+    }
+  }
+
+  return {
+    actualBidSaving,
+    plannedBidSaving,
+    totalBidSaving: actualBidSaving + plannedBidSaving,
+  };
+}
+
+/**
  * Pure helper: Computes general expenditure statistics with daily expense issuance charged
- * and planned daily expense excluded from general planned sum (Zero Double-Counting Invariant).
+ * and planned daily expense / bid_saving excluded from general planned sum (Zero Double-Counting Invariant).
  */
 export function computeGeneralBudgetStats(
   entries: (BudgetEntry | any)[],
@@ -127,6 +169,8 @@ export function computeGeneralBudgetStats(
 ): {
   spent: number;
   planned: number;
+  bidSaving: number;
+  actualBidSaving: number;
   totalUsagePlanned: number;
   totalUsageActual: number;
 } {
@@ -153,12 +197,16 @@ export function computeGeneralBudgetStats(
     .filter((e) => e.isPlanned && !e.isSettled && e.actionType !== 'daily_expense' && e.actionType !== 'bid_saving')
     .reduce((sum: number, e) => sum + (Number(e.amount) || 0), 0);
 
-  const totalUsageActual = spent + lockedAmount;
-  const totalUsagePlanned = spent + generalPlanned + lockedAmount;
+  const bidStats = computeBidSavingStats(entries);
+
+  const totalUsageActual = spent + lockedAmount + bidStats.actualBidSaving;
+  const totalUsagePlanned = spent + generalPlanned + lockedAmount + bidStats.totalBidSaving;
 
   return {
     spent,
     planned: generalPlanned,
+    bidSaving: bidStats.totalBidSaving,
+    actualBidSaving: bidStats.actualBidSaving,
     totalUsageActual,
     totalUsagePlanned,
   };
@@ -208,8 +256,12 @@ export function validateBudgetEntryMutation(context: BudgetValidationContext): B
 
   const actionType = targetEntry.actionType || 'general';
 
-  // Transfers, corrections, and bid_saving (집행유보·불용 확정) do not add net actual expenditures
-  if (actionType === 'transfer' || actionType === 'correction' || actionType === 'bid_saving') {
+  // Transfers, corrections, and planned bid_saving (집행유보·불용 확정) bypass hard expenditure ceiling
+  if (
+    actionType === 'transfer' ||
+    actionType === 'correction' ||
+    (actionType === 'bid_saving' && targetEntry.isPlanned === true)
+  ) {
     return { valid: true };
   }
 
@@ -238,9 +290,13 @@ export function validateBudgetEntryMutation(context: BudgetValidationContext): B
         );
         const newUsage = linkedEntries.reduce((sum: number, en: any) => {
           const amt = Number(en.amount) || 0;
+          const inlineSaving =
+            !en.actionType || en.actionType === 'general'
+              ? Math.max(0, Number(en.bidSavingAmount) || 0)
+              : 0;
           if (en.actionType === 'correction') return sum + amt;
           if (en.actionType === 'transfer') return sum - amt;
-          return sum + amt;
+          return sum + amt + inlineSaving;
         }, 0);
 
         if (newUsage > subLimit) {

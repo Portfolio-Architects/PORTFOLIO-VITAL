@@ -91,7 +91,7 @@ export const SimulationSettleModal: React.FC<SimulationSettleModalProps> = React
           <div className="flex justify-between gap-2 text-slate-500">
             <span className="shrink-0">경비 구분</span>
             <span className={`font-bold ${item.actionType === 'daily_expense' ? 'text-amber-700' : 'text-slate-800'}`}>
-              {item.actionType === 'daily_expense' ? '🪙 일상경비 실지출' : '🏢 일반 지출 (본청)'}
+              {item.actionType === 'daily_expense' ? '일상경비지급' : '일반지출'}
             </span>
           </div>
           <div className="flex justify-between gap-2 text-slate-500">

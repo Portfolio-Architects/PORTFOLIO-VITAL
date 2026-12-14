@@ -4,21 +4,25 @@ import { BudgetCategory, BudgetEntry } from '@/types';
 
 function formatN(n: number) { return n.toLocaleString('ko-KR'); }
 
+export type BudgetQuickFilter = 'all' | 'has_planned' | 'has_daily';
+export type BudgetSortMode = 'project' | 'remaining' | 'rate';
+
 interface SavedBudgetFilters {
-  policy: string[];
-  unit: string[];
-  detail: string[];
-  stat: string[];
   month: string;
+  quickFilter: BudgetQuickFilter;
+  sortMode: BudgetSortMode;
+  includePlanned: boolean;
 }
 
 const DEFAULT_SAVED_FILTERS: SavedBudgetFilters = {
-  policy: [],
-  unit: [],
-  detail: [],
-  stat: [],
-  month: '전체'
+  month: '전체',
+  quickFilter: 'all',
+  sortMode: 'project',
+  includePlanned: true,
 };
+
+const VALID_QUICK_FILTERS = new Set<BudgetQuickFilter>(['all', 'has_planned', 'has_daily']);
+const VALID_SORT_MODES = new Set<BudgetSortMode>(['project', 'remaining', 'rate']);
 
 let cachedFiltersJson = '';
 let cachedFilters: SavedBudgetFilters = DEFAULT_SAVED_FILTERS;
@@ -43,12 +47,13 @@ const getFiltersSnapshot = (): SavedBudgetFilters => {
   }
   try {
     const parsed = JSON.parse(saved);
+    const qf = VALID_QUICK_FILTERS.has(parsed.quickFilter) ? parsed.quickFilter : 'all';
+    const sm = VALID_SORT_MODES.has(parsed.sortMode) ? parsed.sortMode : 'project';
     cachedFilters = {
-      policy: Array.isArray(parsed.policy) ? parsed.policy : [],
-      unit: Array.isArray(parsed.unit) ? parsed.unit : [],
-      detail: Array.isArray(parsed.detail) ? parsed.detail : [],
-      stat: Array.isArray(parsed.stat) ? parsed.stat : [],
-      month: typeof parsed.month === 'string' ? parsed.month : '전체'
+      month: typeof parsed.month === 'string' ? parsed.month : '전체',
+      quickFilter: qf,
+      sortMode: sm,
+      includePlanned: typeof parsed.includePlanned === 'boolean' ? parsed.includePlanned : true,
     };
     return cachedFilters;
   } catch {
@@ -66,45 +71,21 @@ export function useBudgetFilters(
 ) {
   const savedFilters = useSyncExternalStore(subscribeFiltersStorage, getFiltersSnapshot, getFiltersServerSnapshot);
 
-  const [filterPolicyState, setFilterPolicyState] = useState<string[] | null>(null);
-  const [filterUnitState, setFilterUnitState] = useState<string[] | null>(null);
-  const [filterDetailState, setFilterDetailState] = useState<string[] | null>(null);
-  const [filterStatState, setFilterStatState] = useState<string[] | null>(null);
+  // Legacy in-memory hierarchy filters default to empty (orphaned localStorage keys ignored)
+  const [filterPolicy, setFilterPolicy] = useState<string[]>([]);
+  const [filterUnit, setFilterUnit] = useState<string[]>([]);
+  const [filterDetail, setFilterDetail] = useState<string[]>([]);
+  const [filterStat, setFilterStat] = useState<string[]>([]);
+
   const [filterMonthState, setFilterMonthState] = useState<string | null>(null);
+  const [quickFilterState, setQuickFilterState] = useState<BudgetQuickFilter | null>(null);
+  const [sortModeState, setSortModeState] = useState<BudgetSortMode | null>(null);
+  const [includePlannedState, setIncludePlannedState] = useState<boolean | null>(null);
 
-  const filterPolicy = filterPolicyState ?? savedFilters.policy;
-  const filterUnit = filterUnitState ?? savedFilters.unit;
-  const filterDetail = filterDetailState ?? savedFilters.detail;
-  const filterStat = filterStatState ?? savedFilters.stat;
   const filterMonth = filterMonthState ?? savedFilters.month;
-
-  const setFilterPolicy = useCallback((val: React.SetStateAction<string[]>) => {
-    setFilterPolicyState(prev => {
-      const cur = prev ?? savedFilters.policy;
-      return typeof val === 'function' ? val(cur) : val;
-    });
-  }, [savedFilters.policy]);
-
-  const setFilterUnit = useCallback((val: React.SetStateAction<string[]>) => {
-    setFilterUnitState(prev => {
-      const cur = prev ?? savedFilters.unit;
-      return typeof val === 'function' ? val(cur) : val;
-    });
-  }, [savedFilters.unit]);
-
-  const setFilterDetail = useCallback((val: React.SetStateAction<string[]>) => {
-    setFilterDetailState(prev => {
-      const cur = prev ?? savedFilters.detail;
-      return typeof val === 'function' ? val(cur) : val;
-    });
-  }, [savedFilters.detail]);
-
-  const setFilterStat = useCallback((val: React.SetStateAction<string[]>) => {
-    setFilterStatState(prev => {
-      const cur = prev ?? savedFilters.stat;
-      return typeof val === 'function' ? val(cur) : val;
-    });
-  }, [savedFilters.stat]);
+  const quickFilter = quickFilterState ?? savedFilters.quickFilter;
+  const sortMode = sortModeState ?? savedFilters.sortMode;
+  const includePlanned = includePlannedState ?? savedFilters.includePlanned;
 
   const setFilterMonth = useCallback((val: React.SetStateAction<string>) => {
     setFilterMonthState(prev => {
@@ -113,8 +94,30 @@ export function useBudgetFilters(
     });
   }, [savedFilters.month]);
 
+  const setQuickFilter = useCallback((val: React.SetStateAction<BudgetQuickFilter>) => {
+    setQuickFilterState(prev => {
+      const cur = prev ?? savedFilters.quickFilter;
+      return typeof val === 'function' ? val(cur) : val;
+    });
+  }, [savedFilters.quickFilter]);
+
+  const setSortMode = useCallback((val: React.SetStateAction<BudgetSortMode>) => {
+    setSortModeState(prev => {
+      const cur = prev ?? savedFilters.sortMode;
+      return typeof val === 'function' ? val(cur) : val;
+    });
+  }, [savedFilters.sortMode]);
+
+  const setIncludePlanned = useCallback((val: React.SetStateAction<boolean>) => {
+    setIncludePlannedState(prev => {
+      const cur = prev ?? savedFilters.includePlanned;
+      return typeof val === 'function' ? val(cur) : val;
+    });
+  }, [savedFilters.includePlanned]);
+
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState<string>('');
+  const [savedFilterNotice, setSavedFilterNotice] = useState<string | null>(null);
   const isLoaded = true;
 
   useEffect(() => {
@@ -124,27 +127,49 @@ export function useBudgetFilters(
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  const handleSaveFilters = () => {
-    localStorage.setItem('hchps-budget-filters-v2', JSON.stringify({
-      policy: filterPolicy,
-      unit: filterUnit,
-      detail: filterDetail,
-      stat: filterStat,
-      month: filterMonth
-    }));
-    alert('✅ 현재 필터링 상태가 저장되었습니다. 앞으로 페이지 접속 시 이 필터가 유지됩니다.');
-  };
+  useEffect(() => {
+    if (!savedFilterNotice) return;
+    const timer = setTimeout(() => setSavedFilterNotice(null), 2500);
+    return () => clearTimeout(timer);
+  }, [savedFilterNotice]);
 
-  const handleResetFilters = () => {
-    setFilterPolicyState([]);
-    setFilterUnitState([]);
-    setFilterDetailState([]);
-    setFilterStatState([]);
+  const handleSaveFilters = useCallback(() => {
+    try {
+      const payload = JSON.stringify({
+        month: filterMonth,
+        quickFilter,
+        sortMode,
+        includePlanned,
+      });
+      localStorage.setItem('hchps-budget-filters-v2', payload);
+      cachedFiltersJson = payload;
+      cachedFilters = { month: filterMonth, quickFilter, sortMode, includePlanned };
+    } catch {
+      // Ignore storage quota errors in restricted environments
+    }
+    setSavedFilterNotice('필터 저장 완료');
+  }, [filterMonth, quickFilter, sortMode, includePlanned]);
+
+  const handleResetFilters = useCallback(() => {
+    setFilterPolicy([]);
+    setFilterUnit([]);
+    setFilterDetail([]);
+    setFilterStat([]);
     setFilterMonthState('전체');
+    setQuickFilterState('all');
+    setSortModeState('project');
+    setIncludePlannedState(true);
     setSearchTerm('');
     setDebouncedSearchTerm('');
-    localStorage.removeItem('hchps-budget-filters-v2');
-  };
+    setSavedFilterNotice(null);
+    try {
+      localStorage.removeItem('hchps-budget-filters-v2');
+      cachedFiltersJson = '';
+      cachedFilters = DEFAULT_SAVED_FILTERS;
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   // Hierarchical & Multi-Criteria Filter Calculation
   const policySet = useMemo(() => new Set(filterPolicy), [filterPolicy]);
@@ -170,6 +195,7 @@ export function useBudgetFilters(
       const e = entries[i];
       if (
         (e.docRegNum || '').toLowerCase().includes(searchKeyword) ||
+        (e.executor || '').toLowerCase().includes(searchKeyword) ||
         (e.purpose || '').toLowerCase().includes(searchKeyword) ||
         (e.memo || '').toLowerCase().includes(searchKeyword)
       ) {
@@ -360,8 +386,13 @@ export function useBudgetFilters(
     filterDetail, setFilterDetail,
     filterStat, setFilterStat,
     filterMonth, setFilterMonth,
+    selectedMonthNumber: monthNum,
+    quickFilter, setQuickFilter,
+    sortMode, setSortMode,
+    includePlanned, setIncludePlanned,
     searchTerm, setSearchTerm,
     deferredSearchTerm: debouncedSearchTerm,
+    savedFilterNotice,
     isLoaded,
     handleSaveFilters,
     handleResetFilters,
