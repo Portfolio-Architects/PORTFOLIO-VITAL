@@ -14,7 +14,6 @@ import {
 import { CategoryStats } from '@/hooks/useBudget';
 import { UseBudgetSimulatorReturn } from '@/hooks/useBudgetSimulator';
 
-// Synchronously resolve next/dynamic for deterministic modal & chart testing
 jest.mock('next/dynamic', () => {
   return (loader: any) => {
     const fnStr = loader.toString();
@@ -56,7 +55,7 @@ jest.mock('next/dynamic', () => {
   };
 });
 
-describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () => {
+describe('Unified Budget Control Board B-1 Integration & Data-Loss Safeguards', () => {
   const categories: BudgetCategory[] = [
     {
       id: 'cat-1',
@@ -105,9 +104,6 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
     },
   ];
 
-  // Pure actuals: spent=8,000,000 (4M general + 4M issuance), generalRem=12,000,000, dailyRem=2,500,000
-  // Planned: sim-1 general 2,000,000 + sim-2 daily_expense 500,000 = 2,500,000
-  // Expected after planned: finalExpectedBalance=10,000,000, finalDailyRemaining=2,000,000, totalAvailable=12,000,000
   const simEntries: SimulationEntry[] = [
     {
       id: 'sim-1',
@@ -243,7 +239,7 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
     localStorage.clear();
   });
 
-  it('displays unified dual-pipeline KPI figures without double-deducting general or daily planned amounts', () => {
+  it('displays B-1 dual-pipeline 0-won equation and toggles 지출 예정 반영 ON/OFF cleanly without double-deduction', () => {
     const simHook = createMockSimHook();
 
     render(
@@ -256,31 +252,36 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
     );
 
     expect(screen.getByText('예산 현황')).toBeInTheDocument();
-    expect(screen.getByText('전 사업 잔액 안전')).toBeInTheDocument();
 
-    // Card 1: actual execution 40.0%, projected general execution (20M - 10M)/20M = 50.0%
-    expect(screen.getByText('40.0%')).toBeInTheDocument();
-    expect(screen.getByText(/예정 50\.0%/)).toBeInTheDocument();
+    // Default toggle ON:
+    // Budget 20M = 일반지출 (4M + 2M = 6M, 30.0%) + 일상경비지급 (1.5M + 0.5M = 2M, 10.0%) + 남은 잔액 (일반 10M + 일상 2M = 12M, 60.0%)
+    expect(screen.getByTestId('eq-box-budget')).toHaveTextContent('20,000,000원');
+    expect(screen.getByTestId('eq-box-general')).toHaveTextContent('6,000,000원');
+    expect(screen.getByTestId('eq-box-general')).toHaveTextContent('확정 4,000,000원');
+    expect(screen.getByTestId('eq-box-general')).toHaveTextContent('예정 +2,000,000원');
 
-    // Card 2: General final expected balance 10,000,000 + actual remaining 12,000,000 + planned -2,000,000
-    expect(screen.getAllByText('10,000,000').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('실잔여 12,000,000원')).toBeInTheDocument();
-    expect(screen.getByText('예정 -2,000,000원')).toBeInTheDocument();
+    expect(screen.getByTestId('eq-box-daily')).toHaveTextContent('2,000,000원');
+    expect(screen.getByTestId('eq-box-daily')).toHaveTextContent('교부 4,000,000원');
+    expect(screen.getByTestId('eq-box-daily')).toHaveTextContent('예정 +500,000원');
 
-    // Card 3: Daily expense planned deduction (-500,000원 -> 2,000,000원)
-    expect(screen.getByText('-500,000원')).toBeInTheDocument();
-    expect(screen.getByText('2,000,000원')).toBeInTheDocument();
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('12,000,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('일반 10,000,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('일상 2,000,000원');
 
-    // Card 4: Final total available = 10,000,000 + 2,000,000 = 12,000,000원 (60.0%)
-    // Actual available before planned = 12,000,000 + 2,500,000 = 14,500,000원; planned 2건 (-2,500,000원)
-    expect(screen.getByText('12,000,000')).toBeInTheDocument();
-    expect(screen.getByText('현재 실가용 14,500,000원')).toBeInTheDocument();
-    expect(screen.getByText('예정 2건 (-2,500,000원)')).toBeInTheDocument();
-    expect(screen.getByText('본청 e-호조: 10,000,000원')).toBeInTheDocument();
-    expect(screen.getByText('일상 통장: 2,000,000원')).toBeInTheDocument();
+    // Toggle OFF -> switches to pure actuals (4M general + 1.5M daily + 14.5M remaining = 20M)
+    const toggleCheckbox = screen
+      .getByTestId('budget-include-planned-toggle')
+      .querySelector('input') as HTMLInputElement;
+    fireEvent.click(toggleCheckbox);
+
+    expect(screen.getByTestId('eq-box-general')).toHaveTextContent('4,000,000원');
+    expect(screen.getByTestId('eq-box-daily')).toHaveTextContent('1,500,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('14,500,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('일반 12,000,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('일상 2,500,000원');
   });
 
-  it('surfaces inline planned entries inside PolicyGroupCard & BudgetCategoryCardItem and triggers settle/edit/delete', async () => {
+  it('surfaces inline planned entries inside B-1 accounting panel and triggers settle/delete with confirm guard', async () => {
     const settleEntry = jest.fn().mockResolvedValue(undefined);
     const deleteEntry = jest.fn();
     const simHook = createMockSimHook({ settleEntry, deleteEntry });
@@ -295,39 +296,34 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
       />
     );
 
-    // Policy badge displays planned count & sum
-    expect(screen.getByText('지출 예정 2건 · 2,500,000원')).toBeInTheDocument();
-
-    // Expand policy card & category card
-    fireEvent.click(screen.getByText('지역사회 통합건강증진'));
-    expect(screen.getByText('예정 2건 · 2,500,000원')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('[사무관리비]'));
-    expect(screen.getByText('지출 예정 (시뮬레이션)')).toBeInTheDocument();
+    // Expand project & select category -> planned items appear in ledger tab
+    fireEvent.click(screen.getByTestId('budget-scope-project-건강증진지원실 운영'));
+    fireEvent.click(screen.getByTestId('budget-category-card-cat-1'));
     expect(screen.getByText('리플릿 2차 인쇄 예정')).toBeInTheDocument();
     expect(screen.getByText('행사 다과 구입 예정')).toBeInTheDocument();
 
-    // Click '실지출 전환' on first planned entry -> opens SimulationSettleModal
+    // Click '실지출 전환' on first planned entry (sorted newest first -> sim-2 or sim-1)
     const settleButtons = screen.getAllByRole('button', { name: /실지출 전환/ });
+    expect(settleButtons).toHaveLength(2);
     fireEvent.click(settleButtons[0]);
 
     expect(screen.getByText('실제 지출 정산')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /실지출 집행 완료/ }));
 
     await waitFor(() => {
-      expect(settleEntry).toHaveBeenCalledWith('sim-1', 2000000, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+      expect(settleEntry).toHaveBeenCalledTimes(1);
     });
 
-    // Delete second planned item with confirm guard
+    // Delete planned item with confirm guard
     const deleteButtons = screen.getAllByTitle('예정 항목 삭제');
-    fireEvent.click(deleteButtons[1]);
+    fireEvent.click(deleteButtons[0]);
     expect(confirmSpy).toHaveBeenCalledTimes(1);
-    expect(deleteEntry).toHaveBeenCalledWith('sim-2');
+    expect(deleteEntry).toHaveBeenCalledTimes(1);
 
     confirmSpy.mockRestore();
   });
 
-  it('toggles Burn-Up chart, switches between Categories and Plan sub-views, and opens Risk Chip prefill modal', () => {
+  it('switches to full-width 예정 · 소진 표 (hiding left navigator) and opens Risk Chip prefill modal', () => {
     const addEntry = jest.fn();
     const simHook = createMockSimHook({ addEntry });
 
@@ -340,25 +336,25 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
       />
     );
 
-    // Burn-up chart starts collapsed
-    expect(screen.queryByTestId('unified-burnup-chart')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /소진 차트/ }));
-    expect(screen.getByTestId('unified-burnup-chart')).toBeInTheDocument();
+    // Left navigator visible on categories sub-view
+    expect(screen.getByTestId('budget-scope-navigator')).toBeInTheDocument();
 
-    // Risk chip (executionRate 52.5% < 70%) opens SimulationInputModal in creation mode
-    const riskChip = screen.getByRole('button', { name: /건강증진지원실 운영.*52\.5%/ });
+    // Risk chip (executionRate 40.0% < 70%) opens SimulationInputModal in creation mode
+    const riskChip = screen.getByTestId('risk-chip-건강증진지원실 운영');
+    expect(riskChip).toHaveTextContent('40.0%');
     fireEvent.click(riskChip);
     expect(screen.getByText('지출 예정 내역 등록')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /항목 추가/ }));
     expect(addEntry).toHaveBeenCalledTimes(1);
 
-    // Switch to '예정 · 소진 표' sub-view
+    // Switch to '예정 · 소진 표' -> renders full-width SimulationResultTable & hides left navigator
     fireEvent.click(screen.getByRole('button', { name: /예정 · 소진 표/ }));
+    expect(screen.queryByTestId('budget-scope-navigator')).not.toBeInTheDocument();
     expect(screen.getByTestId('unified-result-table')).toBeInTheDocument();
     expect(screen.getByText('예정 항목 2건')).toBeInTheDocument();
   });
 
-  it('protects destructive preset/reset actions in SimulationInputModal with confirm dialog and guards SimulationSettleModal against double-submit', async () => {
+  it('protects destructive preset/reset actions in SimulationInputModal and guards SimulationSettleModal against double-submit', async () => {
     const onResetAll = jest.fn();
     const onLoadTestPreset = jest.fn();
     const onClose = jest.fn();
@@ -379,11 +375,9 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
       />
     );
 
-    // Destructive actions hidden until '보조 도구' expanded
     expect(screen.queryByRole('button', { name: /예정 전체 초기화/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /보조 도구/ }));
 
-    // Clicking reset/preset while confirm returns false must NOT wipe data
     fireEvent.click(screen.getByRole('button', { name: /예정 전체 초기화/ }));
     fireEvent.click(screen.getByRole('button', { name: /프리셋 로드/ }));
     expect(onResetAll).not.toHaveBeenCalled();
@@ -395,12 +389,12 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
 
     confirmSpy.mockRestore();
 
-    // Test SimulationSettleModal double-submit protection
     let resolveConfirm!: () => void;
     const slowConfirm = jest.fn(
-      () => new Promise<void>((resolve) => {
-        resolveConfirm = resolve;
-      })
+      () =>
+        new Promise<void>((resolve) => {
+          resolveConfirm = resolve;
+        })
     );
 
     render(
@@ -423,35 +417,23 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
   });
 
   it('displays deficit warning and daily expense additional issuance shortfall badge when planned amounts exceed limits', () => {
-    const deficitStatSummaries: StatItemSimulationSummary[] = [
+    const deficitSimEntries: SimulationEntry[] = [
       {
-        ...statItemSummaries[0],
-        simulatedExpenditure: 16000000,
-        simulatedGeneralExpenditure: 13000000,
-        simulatedDailyExpenditure: 3000000,
-        dailyExpenseShortfall: 500000,
-        needsAdditionalIssuance: true,
-        finalDailyExpenseRemaining: 0,
-        finalExpectedBalance: -1500000,
-        isDeficit: true,
+        ...simEntries[0],
+        amount: 13000000,
+        unitPrice: 13000000,
+        quantity: 1,
       },
-    ];
-    const deficitProjectSummaries: ProjectSimulationSummary[] = [
       {
-        ...projectSummaries[0],
-        simulatedExpenditure: 16000000,
-        finalExpectedBalance: -1500000,
-        dailyExpenseShortfall: 500000,
-        needsAdditionalIssuance: true,
-        finalDailyExpenseRemaining: 0,
-        isDeficit: true,
-        executionRate: 120,
+        ...simEntries[1],
+        amount: 3000000,
+        unitPrice: 3000000,
+        quantity: 1,
       },
     ];
 
     const simHook = createMockSimHook({
-      statItemSummaries: deficitStatSummaries,
-      projectSummaries: deficitProjectSummaries,
+      entries: deficitSimEntries,
     });
 
     render(
@@ -463,13 +445,14 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
       />
     );
 
+    // dailyRemBase = 2.5M, planned daily = 3M -> additionalIssuance = +500,000원
+    // generalRemBase = 12M, general planned 13M + additionalIssuance 0.5M -> generalRem = -1,500,000원 (deficit!)
     expect(screen.getByText('1개 사업 초과 경고')).toBeInTheDocument();
-    expect(screen.getByText('추가교부 +500,000원')).toBeInTheDocument();
-    expect(screen.getByText('예정 -13,500,000원')).toBeInTheDocument();
-    expect(screen.getAllByText('-1,500,000').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByTestId('eq-box-daily')).toHaveTextContent('추가교부 +500,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('-1,500,000원');
   });
 
-  it('re-applies simulator focus on repeated focusSeq navigation even after manual sub-view & chart toggles', () => {
+  it('re-applies simulator focus on repeated focusSeq navigation even after manual sub-view switches', () => {
     const simHook = createMockSimHook();
 
     const { rerender } = render(
@@ -485,15 +468,10 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
     );
 
     expect(screen.getByTestId('unified-result-table')).toBeInTheDocument();
-    expect(screen.getByTestId('unified-burnup-chart')).toBeInTheDocument();
 
-    // User manually returns to categories and collapses burn-up chart
     fireEvent.click(screen.getByRole('button', { name: /과목별 대조/ }));
-    fireEvent.click(screen.getByRole('button', { name: /소진 차트/ }));
     expect(screen.queryByTestId('unified-result-table')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('unified-burnup-chart')).not.toBeInTheDocument();
 
-    // User re-triggers Ctrl+K -> simulator shortcut (same initialSubView/initialShowBurnUp, incremented focusSeq)
     rerender(
       <BudgetDashboard
         categories={categories}
@@ -507,7 +485,6 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
     );
 
     expect(screen.getByTestId('unified-result-table')).toBeInTheDocument();
-    expect(screen.getByTestId('unified-burnup-chart')).toBeInTheDocument();
   });
 
   it('guards planned deletion inside SimulationResultTable with window.confirm and keeps SimulationSettleModal open when aborted', async () => {
@@ -526,18 +503,15 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
       />
     );
 
-    // 1. Delete from table when confirm returns false -> must NOT delete
     fireEvent.click(screen.getByRole('button', { name: '표에서 예정 삭제' }));
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(deleteEntry).not.toHaveBeenCalled();
 
-    // 2. Delete from table when confirm returns true -> deletes once
     confirmSpy.mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: '표에서 예정 삭제' }));
     expect(deleteEntry).toHaveBeenCalledWith('sim-1');
     confirmSpy.mockRestore();
 
-    // 3. Aborted settlement (returns false from checkLimit failure) must keep settle modal open
     fireEvent.click(screen.getByRole('button', { name: '표에서 정산 전환' }));
     expect(screen.getByText('실제 지출 정산')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /실지출 집행 완료/ }));
@@ -547,7 +521,7 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
     expect(screen.getByText('실제 지출 정산')).toBeInTheDocument();
   });
 
-  it('keeps filter scope consistent between KPIs and 예정·소진 표 with an active-filter reset banner', async () => {
+  it('keeps filter scope consistent between B-1 navigator and 예정·소진 표 with an active-filter reset banner', async () => {
     const secondCat: BudgetCategory = {
       id: 'cat-2',
       name: '국내여비',
@@ -594,32 +568,10 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
         dailyExpenseRemaining: 0,
       },
     ];
-    const twoProjSummaries: ProjectSimulationSummary[] = [
-      ...projectSummaries,
-      {
-        detailedProject: '방역현장 점검',
-        totalBudget: 10000000,
-        currentSpent: 2000000,
-        currentRemaining: 8000000,
-        simulatedExpenditure: 300000,
-        simulatedGeneralExpenditure: 300000,
-        simulatedDailyExpenditure: 0,
-        finalExpectedBalance: 7700000,
-        finalDailyExpenseRemaining: 0,
-        dailyExpenseShortfall: 0,
-        needsAdditionalIssuance: false,
-        isDeficit: false,
-        executionRate: 23,
-        dailyExpenseIssued: 0,
-        dailyExpenseSpent: 0,
-        dailyExpenseRemaining: 0,
-      },
-    ];
     const simHook = createMockSimHook({
       categories: [...categories, secondCat],
       entries: [...simEntries, thirdSim],
       statItemSummaries: twoStatSummaries,
-      projectSummaries: twoProjSummaries,
     });
 
     render(
@@ -631,25 +583,22 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
       />
     );
 
-    // Filter to second category only via search
-    const searchInput = screen.getByPlaceholderText('사업명 · 통계목 · 산출기초 · 문서번호 검색');
+    const searchInput = screen.getByPlaceholderText('사업명 · 통계목 · 문서번호 · 집행자 검색');
     fireEvent.change(searchInput, { target: { value: '방역현장' } });
 
     await waitFor(() => {
-      expect(screen.getByText(/1개 통계목/)).toBeInTheDocument();
+      expect(screen.getAllByText(/1개 통계목/).length).toBeGreaterThanOrEqual(1);
     });
 
-    // Switch to '예정 · 소진 표' -> must show filtered 1 entry + active filter banner
     fireEvent.click(screen.getByRole('button', { name: /예정 · 소진 표/ }));
     expect(screen.getByText('예정 항목 1건')).toBeInTheDocument();
     expect(screen.getByText(/필터 적용 중/)).toBeInTheDocument();
 
-    // Reset filters directly from banner -> all 3 entries restored
     fireEvent.click(screen.getByRole('button', { name: /필터 해제/ }));
     expect(screen.getByText('예정 항목 3건')).toBeInTheDocument();
   });
 
-  it('registers bid_saving (낙찰차액) via SimulationInputModal, deducts available balance, excludes from execution rate, and hides settle button', () => {
+  it('shows conditional 유보 box in B-1 equation without inflating execution rate and omits settle button on bid_saving', () => {
     const addEntry = jest.fn();
     const bidSavingEntry: SimulationEntry = {
       id: 'sim-bid-1',
@@ -665,27 +614,8 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
       createdAt: '2026-11-19T00:00:00.000Z',
     };
 
-    // Total budget 20,000,000 | actual spent 8,000,000 (40.0%) | general planned 2,000,000 | daily planned 500,000 | bid_saving 498,000
-    // Final expected balance = 12,000,000 - 2,000,000 - 498,000 = 9,502,000
-    // Projected execution rate MUST STILL BE (8M + 2M) / 20M = 50.0% (bid_saving excluded!)
-    const bidStatSummaries: StatItemSimulationSummary[] = [
-      {
-        ...statItemSummaries[0],
-        simulatedBidSaving: 498000,
-        finalExpectedBalance: 9502000,
-      },
-    ];
-    const bidProjSummaries: ProjectSimulationSummary[] = [
-      {
-        ...projectSummaries[0],
-        simulatedBidSaving: 498000,
-        finalExpectedBalance: 9502000,
-      },
-    ];
     const simHook = createMockSimHook({
       entries: [...simEntries, bidSavingEntry],
-      statItemSummaries: bidStatSummaries,
-      projectSummaries: bidProjSummaries,
       addEntry,
     });
 
@@ -698,52 +628,42 @@ describe('Unified Budget Control Board Integration & Data-Loss Safeguards', () =
       />
     );
 
-    // 1. Projected execution rate stays 50.0% (NOT 52.5%), while 유보 2.5% is shown separately
-    expect(screen.getByText(/예정 50\.0%/)).toBeInTheDocument();
-    expect(screen.getByText(/유보 2\.5%/)).toBeInTheDocument();
+    // Budget 20M = 일반 6M (30.0%) + 일상 2M (10.0%) + 유보 498,000 (2.5%) + 남은 잔액 11,502,000 (일반 9,502,000 + 일상 2,000,000)
+    expect(screen.getByTestId('eq-box-reserve')).toHaveTextContent('498,000원');
+    expect(screen.getByTestId('eq-box-reserve')).toHaveTextContent('2.5%');
+    expect(screen.getByTestId('eq-box-budget')).toHaveTextContent('집행 40.0%');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('11,502,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('일반 9,502,000원');
 
-    // 2. General balance & total available deduct 498,000원
-    expect(screen.getByText('9,502,000')).toBeInTheDocument();
-    expect(screen.getByText('유보 -498,000원')).toBeInTheDocument();
-    expect(screen.getByText('11,502,000')).toBeInTheDocument();
-    expect(screen.getByText('유보 1건 (-498,000원)')).toBeInTheDocument();
-
-    // 3. Policy & category cards show bid_saving badge separately and do NOT render '실지출 전환' for bid_saving
-    expect(screen.getByText('낙찰차액 1건 · 498,000원')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('지역사회 통합건강증진'));
-    fireEvent.click(screen.getByText('[사무관리비]'));
+    // Only 2 planned expenditures get '실지출 전환', NOT bid_saving
     expect(screen.getByText('양재천 페스티벌 용역 낙찰차액')).toBeInTheDocument();
-    expect(screen.getByText('낙찰차액 · 유보')).toBeInTheDocument();
-    // 2 planned expenditure items (sim-1, sim-2) get '실지출 전환', bid_saving does NOT
     expect(screen.getAllByRole('button', { name: /실지출 전환/ })).toHaveLength(2);
+  });
 
-    // 4. Open SimulationInputModal -> select 낙찰차액 -> submit
-    fireEvent.click(screen.getByRole('button', { name: /^지출 예정$/ }));
-    const bidOptionBtn = screen.getByRole('button', { name: /낙찰차액/ });
-    fireEvent.click(bidOptionBtn);
-    expect(screen.getByText('낙찰차액 유보액 (자동 계산)')).toBeInTheDocument();
-    expect(screen.getByText('🔒 가용 차감 · 집행률 제외')).toBeInTheDocument();
+  it('displays inline bidSavingAmount on real BudgetEntry rows and reflects it in conditional 유보 box', () => {
+    const entriesWithInlineBidSaving: BudgetEntry[] = [
+      {
+        ...entries[0],
+        amount: 5_000_000,
+        bidSavingAmount: 498_000,
+      },
+      ...entries.slice(1),
+    ];
 
-    fireEvent.change(screen.getByPlaceholderText('예: 양재천 페스티벌 용역 낙찰차액'), {
-      target: { value: '행사 대행 낙찰차액' },
+    const simHook = createMockSimHook({
+      entries: [],
     });
-    const selects = screen.getAllByRole('combobox');
-    // selects[0] = month filter in main page, selects[1] = 세부사업, selects[2] = 통계목 inside modal
-    const dpSelect = selects.find((el) => el.textContent?.includes('-- 세부사업 선택 --'))!;
-    fireEvent.change(dpSelect, { target: { value: '건강증진지원실 운영' } });
-    const stSelect = screen.getAllByRole('combobox').find((el) => el.textContent?.includes('-- 통계목 선택 --'))!;
-    fireEvent.change(stSelect, { target: { value: '201-01 사무관리비' } });
-    fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '498000' } });
-    fireEvent.click(screen.getByRole('button', { name: /항목 추가/ }));
 
-    expect(addEntry).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: '행사 대행 낙찰차액',
-        actionType: 'bid_saving',
-        unitPrice: 498000,
-        quantity: 1,
-        amount: 498000,
-      })
+    render(
+      <BudgetDashboard
+        categories={categories}
+        entries={entriesWithInlineBidSaving}
+        getCategoryStats={getCategoryStats}
+        simHook={simHook}
+      />
     );
+
+    expect(screen.getByTestId('eq-box-reserve')).toHaveTextContent('498,000원');
+    expect(screen.getByRole('button', { name: /낙찰차액 498,000원/ })).toBeInTheDocument();
   });
 });

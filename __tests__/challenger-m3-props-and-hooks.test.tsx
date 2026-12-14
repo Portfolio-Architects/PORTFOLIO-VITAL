@@ -235,15 +235,14 @@ describe('Milestone 3 Empirical Challenger: Props & Hooks Verification Suite', (
         />
       );
 
-      // Verify policy header rendered
-      expect(screen.getByText('지역사회 건강생활실천')).toBeInTheDocument();
-      // Verify formatted budget text rendered across cards
-      expect(screen.getAllByText('15,000,000').length).toBeGreaterThan(0);
+      // Verify B-1 project rendered collapsed by default, then expand & select category in left navigator
+      expect(screen.getAllByText('양재천 걷기 사업').length).toBeGreaterThan(0);
+      expect(screen.getByTestId('eq-box-budget')).toHaveTextContent('15,000,000원');
 
-      // Expand accordion
-      fireEvent.click(screen.getByText('지역사회 건강생활실천'));
+      fireEvent.click(screen.getByTestId('budget-scope-project-양재천 걷기 사업'));
+      fireEvent.click(screen.getByTestId('budget-category-card-prop-cat-1'));
 
-      // Verify category name rendered inside expanded card
+      // Verify category name rendered inside right panel
       expect(screen.getAllByText('양재천 건강 걷기대회 홍보').length).toBeGreaterThan(0);
 
       // Verify getCategoryStats was invoked for the category
@@ -272,9 +271,8 @@ describe('Milestone 3 Empirical Challenger: Props & Hooks Verification Suite', (
       // Check modal opened
       expect(screen.getByTestId('mock-dynamic-modal')).toBeInTheDocument();
 
-      // Expand accordion and click add category inside policy group
-      fireEvent.click(screen.getByText('지역사회 건강생활실천'));
-      const addCategoryBtn = screen.getByTitle('이 세부사업에 새 통계목 추가');
+      // Click "과목 추가" in right panel header
+      const addCategoryBtn = screen.getByRole('button', { name: /과목 추가/ });
       fireEvent.click(addCategoryBtn);
       expect(screen.getAllByTestId('mock-dynamic-modal').length).toBeGreaterThan(0);
     });
@@ -290,13 +288,13 @@ describe('Milestone 3 Empirical Challenger: Props & Hooks Verification Suite', (
 
       // Wait for useBudget() data to resolve from mock sheets-api
       await waitFor(() => {
-        expect(screen.getByText('지역사회 건강증진')).toBeInTheDocument();
+        expect(screen.getByTestId('budget-scope-project-신체활동 활성화')).toBeInTheDocument();
       });
+      fireEvent.click(screen.getByTestId('budget-scope-project-신체활동 활성화'));
+      expect(screen.getByTestId('budget-category-card-hook-cat-1')).toBeInTheDocument();
 
-      // Expand accordion to see category
-      fireEvent.click(screen.getByText('지역사회 건강증진'));
       expect(screen.getAllByText('신체활동 리플렛 제작').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('8,000,000').length).toBeGreaterThan(0);
+      expect(screen.getByTestId('eq-box-budget')).toHaveTextContent('8,000,000원');
     });
 
     it('1-4. automatically filters out planned entries when using useBudget hook fallback', async () => {
@@ -325,7 +323,7 @@ describe('Milestone 3 Empirical Challenger: Props & Hooks Verification Suite', (
       expect(container).toBeInTheDocument();
       // Verify empty state fallback
       expect(screen.getByText('등록 예산 과목 없음')).toBeInTheDocument();
-      expect(screen.getByText('0개 정책사업 · 0개 통계목')).toBeInTheDocument();
+      expect(screen.getByText('0개 세부사업 · 0개 통계목')).toBeInTheDocument();
     });
 
     it('1-6. handles hybrid props: uses custom categories with stats while hook supplies fallback entries under QueryClient', async () => {
@@ -355,11 +353,12 @@ describe('Milestone 3 Empirical Challenger: Props & Hooks Verification Suite', (
       // Since entries prop is missing, it should render via BudgetDashboardWithHook
       // but preserve prop categories and custom stats
       await waitFor(() => {
-        expect(screen.getByText('지역사회 건강생활실천')).toBeInTheDocument();
+        expect(screen.getByTestId('budget-scope-project-양재천 걷기 사업')).toBeInTheDocument();
       });
-      fireEvent.click(screen.getByText('지역사회 건강생활실천'));
+      fireEvent.click(screen.getByTestId('budget-scope-project-양재천 걷기 사업'));
+      expect(screen.getByTestId('budget-category-card-prop-cat-1')).toBeInTheDocument();
       expect(screen.getAllByText('양재천 건강 걷기대회 홍보').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('15,000,000').length).toBeGreaterThan(0);
+      expect(screen.getByTestId('eq-box-budget')).toHaveTextContent('15,000,000원');
     });
 
     it('1-7. WorkspaceView forwards all props to BudgetDashboard and renders with 0 props', () => {
@@ -388,8 +387,8 @@ describe('Milestone 3 Empirical Challenger: Props & Hooks Verification Suite', (
           getCategoryStats={mockForwardStats}
         />
       );
-      expect(screen.getByText('지역사회 건강생활실천')).toBeInTheDocument();
-      fireEvent.click(screen.getByText('지역사회 건강생활실천'));
+      fireEvent.click(screen.getByTestId('budget-scope-project-양재천 걷기 사업'));
+      expect(screen.getByTestId('budget-category-card-prop-cat-1')).toBeInTheDocument();
       expect(screen.getAllByText('양재천 건강 걷기대회 홍보').length).toBeGreaterThan(0);
     });
   });

@@ -625,7 +625,7 @@ describe('Archive & Enterprise Ontology Integrated Hub (Milestone 3 Test Suite)'
 
     // 1. Initially on Dashboard
     await waitFor(() => {
-      expect(screen.getByText('WORK VITAL')).toBeInTheDocument();
+      expect(screen.getByText('통합업무지원시스템')).toBeInTheDocument();
     });
 
     // 2. Navigate to 'archive' via Sidebar
@@ -635,7 +635,7 @@ describe('Archive & Enterprise Ontology Integrated Hub (Milestone 3 Test Suite)'
 
     // 3. Verify Archive Explorer is rendered in ProtectedApp with title
     await waitFor(() => {
-      expect(screen.getByText('WORK VITAL')).toBeInTheDocument();
+      expect(screen.getByText('통합업무지원시스템')).toBeInTheDocument();
       expect(screen.getAllByText('문서 보관함').length).toBeGreaterThan(0);
     });
 
@@ -653,7 +653,7 @@ describe('Archive & Enterprise Ontology Integrated Hub (Milestone 3 Test Suite)'
     // 6. Navigate back to 'archive' and jump to 'workspace' (예산관리)
     fireEvent.click(archiveNavBtn!);
     await waitFor(() => {
-      expect(screen.getByText('WORK VITAL')).toBeInTheDocument();
+      expect(screen.getByText('통합업무지원시스템')).toBeInTheDocument();
       expect(screen.getAllByText('문서 보관함').length).toBeGreaterThan(0);
     });
 
@@ -662,7 +662,7 @@ describe('Archive & Enterprise Ontology Integrated Hub (Milestone 3 Test Suite)'
     fireEvent.click(jumpWorkspaceBtn);
 
     await waitFor(() => {
-      expect(screen.getByText('WORK VITAL')).toBeInTheDocument();
+      expect(screen.getByText('통합업무지원시스템')).toBeInTheDocument();
       expect(screen.getAllByText('예산관리').length).toBeGreaterThan(1);
     });
   });

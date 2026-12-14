@@ -356,9 +356,9 @@ describe('VLDS Zero-Verbosity & Particle-Free Microcopy Standard (Milestone 288)
       expect(text).not.toContain('초개인화 행정 인텔리전스 워크스페이스');
       expect(text).not.toContain('하이브리드 공공 인텔리전스 아키텍처');
       expect(text).not.toContain('VITAL 통합 대시보드');
-      expect(text).toContain('WORK VITAL');
+      expect(text).toContain('통합업무지원시스템');
       expect(container.querySelector('[data-testid="vital-logo-mark"]')).toBeInTheDocument();
-      expect(splashContainer.textContent).toContain('WORK VITAL');
+      expect(splashContainer.textContent).toContain('통합업무지원시스템');
       expect(splashContainer.textContent).not.toContain('Architecture Ready');
     });
 

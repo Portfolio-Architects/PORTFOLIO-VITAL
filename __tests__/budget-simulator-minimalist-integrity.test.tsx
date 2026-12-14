@@ -322,8 +322,8 @@ describe('BudgetSimulator Minimalist Redesign & Functional Integrity Suite', () 
       fireEvent.change(selects[0], { target: { value: '신체활동 활성화 사업' } });
       fireEvent.change(selects[1], { target: { value: '201-01 사무관리비' } });
 
-      // Pick '일상경비 지출' button
-      const dailyBtn = screen.getByRole('button', { name: /일상경비 지출/ });
+      // Pick '일상경비지급' button
+      const dailyBtn = screen.getByRole('button', { name: /일상경비지급/ });
       fireEvent.click(dailyBtn);
 
       // Now switch detailedProject to '강남체력인증센터 운영' and statItem to '201-02 공공운영비' (which has dailyExpenseIssued = 0)

@@ -605,5 +605,71 @@ describe('Budget Validator Unit Tests (e-호조 회계 및 5대 재정 제약 �
       });
       expect(validation.valid).toBe(true);
     });
+
+    it('accounts for standalone actual bid_saving and inline bidSavingAmount in ceiling without inflating spent', () => {
+      const entries: BudgetEntry[] = [
+        {
+          id: 'contract-1',
+          categoryId: 'cat-health-1',
+          purpose: '행사시설 설치 용역 계약',
+          date: '2026-10-13',
+          actionType: 'general',
+          amount: 4_502_000,
+          bidSavingAmount: 498_000,
+          isPlanned: false,
+        },
+        {
+          id: 'bid-standalone-1',
+          categoryId: 'cat-health-1',
+          purpose: '별도 용역 낙찰차액',
+          date: '2026-10-20',
+          actionType: 'bid_saving',
+          amount: 200_000,
+          isPlanned: false,
+        },
+      ];
+
+      const generalStats = computeGeneralBudgetStats(entries, 0, 0);
+      // Spent MUST strictly be 4,502,000 (bidSavingAmount 498,000 & standalone bid_saving 200,000 excluded from spent)
+      expect(generalStats.spent).toBe(4_502_000);
+      expect(generalStats.planned).toBe(0);
+      expect(generalStats.actualBidSaving).toBe(698_000);
+      // Total actual ceiling usage = spent + actualBidSaving = 5,200,000
+      expect(generalStats.totalUsageActual).toBe(5_200_000);
+
+      // Total budget 50,000,000 - locked 13,000,000 - (spent 4,502,000 + actualBidSaving 698,000) = 31,800,000 remaining ceiling
+      const withinLimit = validateBudgetEntryMutation({
+        action: 'add',
+        entryData: {
+          id: 'gen-ok',
+          categoryId: 'cat-health-1',
+          actionType: 'general',
+          amount: 31_500_000,
+          bidSavingAmount: 300_000,
+          isPlanned: false,
+        },
+        currentEntries: entries,
+        categories: sampleCategories,
+      });
+      expect(withinLimit.valid).toBe(true);
+
+      const overLimit = validateBudgetEntryMutation({
+        action: 'add',
+        entryData: {
+          id: 'gen-over',
+          categoryId: 'cat-health-1',
+          actionType: 'general',
+          amount: 31_500_000,
+          bidSavingAmount: 301_000,
+          isPlanned: false,
+        },
+        currentEntries: entries,
+        categories: sampleCategories,
+      });
+      expect(overLimit.valid).toBe(false);
+      if (!overLimit.valid) {
+        expect(overLimit.code).toBe('BUDGET_CEILING_EXCEEDED');
+      }
+    });
   });
 });

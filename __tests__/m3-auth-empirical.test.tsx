@@ -201,10 +201,10 @@ describe('Milestone 3 (M3) Empirical Auth Hook & Decoupling Tests', () => {
     test('2.1 Renders initial login form elements cleanly', () => {
       render(<LoginPage />);
 
-      expect(screen.getByText('WORK VITAL')).toBeInTheDocument();
-      expect(screen.getByText('통합 업무 및 예산 관리 아키텍처')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Enter your ID')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('••••••••')).toBeInTheDocument();
+      expect(screen.getByText('통합업무지원시스템')).toBeInTheDocument();
+      expect(screen.getByText('지방행정 예산 · 업무 관리')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('사용자 ID 입력')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('비밀번호 입력')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '로그인' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '로그인' })).not.toBeDisabled();
     });
@@ -212,8 +212,8 @@ describe('Milestone 3 (M3) Empirical Auth Hook & Decoupling Tests', () => {
     test('2.2 Input binding updates username and password state', () => {
       render(<LoginPage />);
 
-      const usernameInput = screen.getByPlaceholderText('Enter your ID') as HTMLInputElement;
-      const passwordInput = screen.getByPlaceholderText('••••••••') as HTMLInputElement;
+      const usernameInput = screen.getByPlaceholderText('사용자 ID 입력') as HTMLInputElement;
+      const passwordInput = screen.getByPlaceholderText('비밀번호 입력') as HTMLInputElement;
 
       fireEvent.change(usernameInput, { target: { value: 'ocs5298' } });
       fireEvent.change(passwordInput, { target: { value: '34237116!a' } });
@@ -231,8 +231,8 @@ describe('Milestone 3 (M3) Empirical Auth Hook & Decoupling Tests', () => {
 
       render(<LoginPage />);
 
-      const usernameInput = screen.getByPlaceholderText('Enter your ID');
-      const passwordInput = screen.getByPlaceholderText('••••••••');
+      const usernameInput = screen.getByPlaceholderText('사용자 ID 입력');
+      const passwordInput = screen.getByPlaceholderText('비밀번호 입력');
       const submitBtn = screen.getByRole('button', { name: '로그인' });
 
       fireEvent.change(usernameInput, { target: { value: 'ocs5298' } });
@@ -259,8 +259,8 @@ describe('Milestone 3 (M3) Empirical Auth Hook & Decoupling Tests', () => {
 
       render(<LoginPage />);
 
-      const usernameInput = screen.getByPlaceholderText('Enter your ID');
-      const passwordInput = screen.getByPlaceholderText('••••••••');
+      const usernameInput = screen.getByPlaceholderText('사용자 ID 입력');
+      const passwordInput = screen.getByPlaceholderText('비밀번호 입력');
       const submitBtn = screen.getByRole('button', { name: '로그인' });
 
       fireEvent.change(usernameInput, { target: { value: 'bad_user' } });
@@ -279,8 +279,8 @@ describe('Milestone 3 (M3) Empirical Auth Hook & Decoupling Tests', () => {
 
       render(<LoginPage />);
 
-      const usernameInput = screen.getByPlaceholderText('Enter your ID');
-      const passwordInput = screen.getByPlaceholderText('••••••••');
+      const usernameInput = screen.getByPlaceholderText('사용자 ID 입력');
+      const passwordInput = screen.getByPlaceholderText('비밀번호 입력');
       const submitBtn = screen.getByRole('button', { name: '로그인' });
 
       fireEvent.change(usernameInput, { target: { value: 'ocs5298' } });

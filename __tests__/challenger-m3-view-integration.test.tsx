@@ -415,19 +415,20 @@ describe('Milestone 3 Empirical Challenger: View Integrations Stress Suite', () 
       const onModeChange = jest.fn();
       renderWithQueryClient(<ProtectedApp appMode="HCHPS" onModeChange={onModeChange} />);
 
-      // ProtectedApp starts at dashboard
-      expect(screen.getByText(/HCHPS 대시보드/i)).toBeInTheDocument();
+      // ProtectedApp starts at dashboard (통합업무지원시스템 홈 — 서브모듈 라벨 미표출)
+      expect(screen.getByText('통합업무지원시스템')).toBeInTheDocument();
+      expect(screen.getByTestId('gov-screen-subheader')).not.toHaveTextContent('예산관리');
 
       // Switch module to workspace (예산관리)
       const workspaceNavBtns = screen.getAllByText('예산관리');
       expect(workspaceNavBtns.length).toBeGreaterThan(0);
       fireEvent.click(workspaceNavBtns[0]);
 
-      // WorkspaceView should be active with 0 drilled props rendering unified board
+      // WorkspaceView should be active with 0 drilled props rendering unified board + Saeol sub-nav synced
       await waitFor(() => {
         expect(screen.getByText('예산 현황')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /과목별 대조/ })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /예정 · 소진 표/ })).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /과목별 대조/ }).length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByRole('button', { name: /예정 · 소진 표/ }).length).toBeGreaterThanOrEqual(1);
       });
     });
 

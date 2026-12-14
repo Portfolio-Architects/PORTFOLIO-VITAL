@@ -13,7 +13,7 @@ jest.mock('next/dynamic', () => {
   };
 });
 
-describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification', () => {
+describe('BudgetDashboard B-1 Accounting Equation Redesign & Data Preservation Verification', () => {
   const sampleCategories: BudgetCategory[] = [
     {
       id: 'cat-1',
@@ -101,11 +101,11 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
 
   const mockStats: CategoryStats = {
     totalBudget: 10000000,
-    spent: 5000000, // 2,000,000 general + 3,000,000 issuance
+    spent: 5000000,
     planned: 1000000,
     locked: 0,
     remaining: 4000000,
-    usageRate: 60, // (5,000,000 + 1,000,000) / 10,000,000 * 100
+    usageRate: 60,
     generalSpent: 2000000,
     dailyExpenseIssued: 3000000,
     dailyExpenseSpent: 1200000,
@@ -141,28 +141,17 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
         updateEntry={jest.fn()}
         deleteEntry={jest.fn()}
         getCategoryStats={() => null}
-        overallStats={{
-          totalBudget: 0,
-          totalSpent: 0,
-          totalPlanned: 0,
-          remaining: 0,
-          dailyExpenseIssued: 0,
-          dailyExpenseSpent: 0,
-          dailyExpenseRemaining: 0,
-        }}
       />
     );
 
     expect(screen.getByText('등록 예산 과목 없음')).toBeInTheDocument();
     const proposalBtn = screen.getByRole('button', { name: /지출 품의/ });
     expect(proposalBtn).toBeDisabled();
-    expect(screen.getByText('본청 잔여 0.0%')).toBeInTheDocument();
-    expect(screen.getByText('실질 미집행 0.0%')).toBeInTheDocument();
+    expect(screen.getByTestId('eq-box-budget')).toHaveTextContent('0원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('미집행 0.0%');
   });
 
-  it('preserves 100% of KPI summary card figures, risk alert metrics, and nested category/entry data', () => {
-    const onNavigateToSimulator = jest.fn();
-
+  it('renders B-1 0-won equation strip with official 일반지출/일상경비지급 terminology and drills down into ledger + basis tabs', () => {
     render(
       <BudgetDashboard
         categories={sampleCategories}
@@ -174,61 +163,58 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
         updateEntry={jest.fn()}
         deleteEntry={jest.fn()}
         getCategoryStats={mockGetCategoryStats}
-        overallStats={{
-          totalBudget: 10000000,
-          totalSpent: 5000000,
-          totalPlanned: 1000000,
-          remaining: 4000000,
-          dailyExpenseIssued: 3000000,
-          dailyExpenseSpent: 1200000,
-          dailyExpenseRemaining: 1800000,
-        }}
-        onNavigateToSimulator={onNavigateToSimulator}
       />
     );
 
-    // 1. Verify 4 Summary KPI Cards preserve all financial numbers
-    expect(screen.getByText('전체 예산 현황')).toBeInTheDocument();
-    expect(screen.getByText('일반 계좌 (e-호조 본청)')).toBeInTheDocument();
-    expect(screen.getByText('일상경비 이체내역')).toBeInTheDocument();
-    expect(screen.getByText('보건소 실질 총 가용')).toBeInTheDocument();
+    // 1. Official terminology only — no made-up legacy labels
+    expect(screen.queryByText(/본청 일반지출/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/일반 계좌/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/일상 통장/)).not.toBeInTheDocument();
 
-    // Direct general spend = totalSpent (5,000,000) - dailyExpenseIssued (3,000,000) = 2,000,000원
-    expect(screen.getByText('본청 직접 지출')).toBeInTheDocument();
-    expect(screen.getByText('2,000,000원')).toBeInTheDocument();
+    // 2. Verify B-1 0-won accounting equation strip on ALL scope:
+    // Budget 10,000,000 = 일반지출 (2M actual + 1M legacy planned = 3M) + 일상경비지급 (1.2M) + 남은 잔액 (일반 4M + 일상 1.8M = 5.8M)
+    expect(screen.getByTestId('eq-box-budget')).toHaveTextContent('10,000,000원');
+    expect(screen.getByTestId('eq-box-general')).toHaveTextContent('일반지출');
+    expect(screen.getByTestId('eq-box-general')).toHaveTextContent('3,000,000원');
+    expect(screen.getByTestId('eq-box-general')).toHaveTextContent('확정 2,000,000원');
+    expect(screen.getByTestId('eq-box-general')).toHaveTextContent('품의 1,000,000원');
 
-    // Total available remaining = remaining (4,000,000) + dailyExpenseRemaining (1,800,000) = 5,800,000
-    expect(screen.getByText('5,800,000')).toBeInTheDocument();
-    expect(screen.getByText('본청 e-호조: 4,000,000원')).toBeInTheDocument();
-    expect(screen.getByText('일상 통장: 1,800,000원')).toBeInTheDocument();
+    expect(screen.getByTestId('eq-box-daily')).toHaveTextContent('일상경비지급');
+    expect(screen.getByTestId('eq-box-daily')).toHaveTextContent('1,200,000원');
+    expect(screen.getByTestId('eq-box-daily')).toHaveTextContent('교부 3,000,000원');
 
-    // 2. Expand PolicyGroupCard and verify detail project & category items
-    const policyHeader = screen.getByText('지역사회 통합건강증진');
-    fireEvent.click(policyHeader);
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('5,800,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('일반 4,000,000원');
+    expect(screen.getByTestId('eq-box-remaining')).toHaveTextContent('일상 1,800,000원');
 
-    expect(screen.getAllByText('신체활동 활성화 사업').length).toBeGreaterThanOrEqual(1);
+    // 3. Project starts collapsed by default; click project row -> expands & shows 비율 일괄 설정
+    expect(screen.queryByTestId('budget-category-card-cat-1')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('budget-scope-project-신체활동 활성화 사업'));
+    expect(screen.getByRole('button', { name: /비율 일괄 설정/ })).toBeInTheDocument();
+    expect(screen.getByTestId('budget-category-card-cat-1')).toBeInTheDocument();
+
+    // 4. Click category row in left navigator -> opens CATEGORY scope with ledger + basis tabs
+    fireEvent.click(screen.getByTestId('budget-category-card-cat-1'));
     expect(screen.getByText('[사무관리비]')).toBeInTheDocument();
-    expect(screen.getAllByText('201-01 일반운영비').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('(주민건강지원)')).toBeInTheDocument();
+    expect(screen.getByText('리플렛 1차 인쇄 집행')).toBeInTheDocument();
+    expect(screen.getByText('현장 행사 소모품 구입')).toBeInTheDocument();
 
-    // 3. Expand BudgetCategoryCardItem and verify subItems, general entries, daily expense entries, and funding splits
-    fireEvent.click(screen.getByText('[사무관리비]'));
+    // Filter ledger by 일상경비지급 only
+    fireEvent.click(screen.getByTestId('ledger-filter-daily_expense'));
+    expect(screen.getByText('현장 행사 소모품 구입')).toBeInTheDocument();
+    expect(screen.queryByText('리플렛 1차 인쇄 집행')).not.toBeInTheDocument();
 
-    expect(screen.getByText('산출 기초 (세부 항목)')).toBeInTheDocument();
+    // Switch to 산출기초 · 재원 tab
+    fireEvent.click(screen.getByRole('button', { name: /산출기초 · 재원/ }));
+    expect(screen.getByText('산출기초 세부 항목')).toBeInTheDocument();
     expect(screen.getByText('홍보 리플렛 인쇄')).toBeInTheDocument();
     expect(screen.getByText('1차 인쇄')).toBeInTheDocument();
     expect(screen.getByText('(1,000원 * 3,000부)')).toBeInTheDocument();
-
-    expect(screen.getByText('일반 지출 (품의 및 집행) 현황')).toBeInTheDocument();
-    expect(screen.getByText('품의(원인행위)')).toBeInTheDocument();
-    expect(screen.getByText('실지출')).toBeInTheDocument();
-
-    expect(screen.getByText('일상경비 (교부액) 집행 현황')).toBeInTheDocument();
     expect(screen.getByText('재원 분할 내역')).toBeInTheDocument();
-    expect(screen.getAllByText('비율 일괄 설정').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('re-renders PolicyGroupCard when statItem, subItems, fundingSplits, or entry status changes (memo comparator integrity)', () => {
+  it('re-renders B-1 panels immediately when statItem, subItems, fundingSplits, or entry status changes', () => {
     const { rerender } = render(
       <BudgetDashboard
         categories={sampleCategories}
@@ -240,26 +226,16 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
         updateEntry={jest.fn()}
         deleteEntry={jest.fn()}
         getCategoryStats={mockGetCategoryStats}
-        overallStats={{
-          totalBudget: 10000000,
-          totalSpent: 5000000,
-          totalPlanned: 1000000,
-          remaining: 4000000,
-          dailyExpenseIssued: 3000000,
-          dailyExpenseSpent: 1200000,
-          dailyExpenseRemaining: 1800000,
-        }}
       />
     );
 
-    // Expand policy card and category card
-    fireEvent.click(screen.getByText('지역사회 통합건강증진'));
-    fireEvent.click(screen.getByText('[사무관리비]'));
+    fireEvent.click(screen.getByTestId('budget-scope-project-신체활동 활성화 사업'));
+    fireEvent.click(screen.getByTestId('budget-category-card-cat-1'));
+    fireEvent.click(screen.getByRole('button', { name: /산출기초 · 재원/ }));
 
     expect(screen.getAllByText('201-01 일반운영비').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('홍보 리플렛 인쇄')).toBeInTheDocument();
 
-    // Update statItem, subItems, fundingSplits, and entry isPlanned -> should re-render
     const updatedCategories: BudgetCategory[] = [
       {
         ...sampleCategories[0],
@@ -276,7 +252,7 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
         ],
       },
     ];
-    const updatedEntries: BudgetEntry[] = sampleEntries.map(e =>
+    const updatedEntries: BudgetEntry[] = sampleEntries.map((e) =>
       e.id === 'e-plan-1' ? { ...e, isPlanned: false, isSettled: true } : e
     );
 
@@ -291,15 +267,6 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
         updateEntry={jest.fn()}
         deleteEntry={jest.fn()}
         getCategoryStats={mockGetCategoryStats}
-        overallStats={{
-          totalBudget: 10000000,
-          totalSpent: 6000000,
-          totalPlanned: 0,
-          remaining: 4000000,
-          dailyExpenseIssued: 3000000,
-          dailyExpenseSpent: 1200000,
-          dailyExpenseRemaining: 1800000,
-        }}
       />
     );
 
@@ -308,7 +275,7 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
     expect(screen.getByText('7,000,000원')).toBeInTheDocument();
   });
 
-  it('prevents InlineEditCell input click from collapsing BudgetCategoryCardItem and supports Tab navigation across entry cells', () => {
+  it('supports InlineEditCell editing, Escape cancellation, and Tab navigation across ledger cells', () => {
     const updateCategory = jest.fn();
     const updateEntry = jest.fn();
 
@@ -323,24 +290,13 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
         updateEntry={updateEntry}
         deleteEntry={jest.fn()}
         getCategoryStats={mockGetCategoryStats}
-        overallStats={{
-          totalBudget: 10000000,
-          totalSpent: 5000000,
-          totalPlanned: 1000000,
-          remaining: 4000000,
-          dailyExpenseIssued: 3000000,
-          dailyExpenseSpent: 1200000,
-          dailyExpenseRemaining: 1800000,
-        }}
       />
     );
 
-    // Expand policy card and category card
-    fireEvent.click(screen.getByText('지역사회 통합건강증진'));
-    fireEvent.click(screen.getByText('[사무관리비]'));
-    expect(screen.getByText('산출 기초 (세부 항목)')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('budget-scope-project-신체활동 활성화 사업'));
+    fireEvent.click(screen.getByTestId('budget-category-card-cat-1'));
 
-    // Double click statItem in BudgetCategoryCardItem header to enter inline editing mode
+    // Double click statItem in header to enter inline edit mode
     const headerStatItem = container.querySelector('[data-cell-id="cat-1:statItem"]') as HTMLElement;
     expect(headerStatItem).toBeInTheDocument();
     fireEvent.doubleClick(headerStatItem);
@@ -348,24 +304,110 @@ describe('BudgetDashboard Minimalist Redesign & Data Preservation Verification',
     const activeInput = screen.getByDisplayValue('201-01 일반운영비');
     expect(activeInput).toBeInTheDocument();
 
-    // Clicking inside the active input must NOT bubble up and collapse the card
-    fireEvent.click(activeInput);
-    expect(screen.getByText('산출 기초 (세부 항목)')).toBeInTheDocument();
-
-    // Pressing Escape cancels editing without calling updateCategory
     fireEvent.change(activeInput, { target: { value: '임시변경값' } });
     fireEvent.keyDown(activeInput, { key: 'Escape' });
     expect(updateCategory).not.toHaveBeenCalled();
 
-    // Double click general entry purpose cell inside BudgetCategoryCardItem and press Tab to navigate to amount cell
-    const entryPurpose = container.querySelector('[data-cell-id="e-gen-1:cat_purpose"]') as HTMLElement;
+    // Double click entry purpose cell and press Tab -> moves to amount cell
+    const entryPurpose = container.querySelector('[data-cell-id="e-gen-1:purpose"]') as HTMLElement;
     expect(entryPurpose).toBeInTheDocument();
     fireEvent.doubleClick(entryPurpose);
     const purposeInput = screen.getByDisplayValue('리플렛 1차 인쇄 집행');
     fireEvent.keyDown(purposeInput, { key: 'Tab' });
 
-    // Now the amount cell (2000000) should be in editing mode
     expect(screen.getByDisplayValue('2000000')).toBeInTheDocument();
   });
-});
 
+  it('shows all expenditure rows by default (>25 rows without truncation) and isolates 일상경비 교부 from actual spending rows', () => {
+    const manyEntries: BudgetEntry[] = [
+      ...Array.from({ length: 30 }, (_, idx) => ({
+        id: `e-many-${idx + 1}`,
+        categoryId: 'cat-1',
+        amount: 100000,
+        date: `2026-06-${String((idx % 28) + 1).padStart(2, '0')}`,
+        purpose: `대량 실집행 내역 #${idx + 1}`,
+        actionType: (idx % 2 === 0 ? 'general' : 'daily_expense') as 'general' | 'daily_expense',
+        isPlanned: false,
+        isSettled: true,
+      })),
+      {
+        id: 'e-iss-isolated',
+        categoryId: 'cat-1',
+        amount: 3000000,
+        date: '2026-06-01',
+        purpose: '일상경비 6월분 교부 이체',
+        actionType: 'issuance',
+        isPlanned: false,
+        isSettled: true,
+      },
+    ];
+
+    render(
+      <BudgetDashboard
+        categories={sampleCategories}
+        entries={manyEntries}
+        getCategoryStats={mockGetCategoryStats}
+      />
+    );
+
+    // 1. All 30 expenditure rows render immediately without 25-row truncation
+    const spendingTable = screen.getByTestId('spending-ledger-table');
+    expect(spendingTable).toHaveTextContent('대량 실집행 내역 #1');
+    expect(spendingTable).toHaveTextContent('대량 실집행 내역 #30');
+    expect(screen.queryByRole('button', { name: /전체 .*건 보기/ })).not.toBeInTheDocument();
+
+    // 2. Issuance row is excluded from main spending table and placed inside collapsed issuance history panel
+    expect(spendingTable).not.toHaveTextContent('일상경비 6월분 교부 이체');
+    const issuancePanel = screen.getByTestId('issuance-history-panel');
+    expect(issuancePanel).toHaveTextContent('일상경비 교부 이력');
+    expect(issuancePanel).toHaveTextContent('1건 · 3,000,000원');
+    expect(issuancePanel).toHaveTextContent('실지출 합계 제외');
+    expect(screen.queryByText('일상경비 6월분 교부 이체')).not.toBeInTheDocument();
+
+    // Expand issuance drawer -> shows issuance row
+    fireEvent.click(issuancePanel.querySelector('button')!);
+    expect(screen.getByText('일상경비 6월분 교부 이체')).toBeInTheDocument();
+
+    // Clicking dedicated '일상경비 교부' filter chip shows issuance-only table
+    fireEvent.click(screen.getByTestId('ledger-filter-issuance'));
+    expect(screen.getByTestId('issuance-ledger-table')).toHaveTextContent('일상경비 6월분 교부 이체');
+    expect(screen.queryByTestId('spending-ledger-table')).not.toBeInTheDocument();
+  });
+
+  it('displays 집행자 inline-editable column and per-executor summary filter strip', () => {
+    const updateEntry = jest.fn();
+    const entriesWithExecutor: BudgetEntry[] = [
+      { ...sampleEntries[0], executor: '담당A' },
+      { ...sampleEntries[3], executor: '담당B' },
+    ];
+
+    const { container } = render(
+      <BudgetDashboard
+        categories={sampleCategories}
+        entries={entriesWithExecutor}
+        updateEntry={updateEntry}
+        getCategoryStats={mockGetCategoryStats}
+      />
+    );
+
+    // Per-executor summary strip shows totals and filters table on click
+    const strip = screen.getByTestId('executor-summary-strip');
+    expect(strip).toHaveTextContent('담당A 1건 · 2,000,000원');
+    expect(strip).toHaveTextContent('담당B 1건 · 1,200,000원');
+
+    fireEvent.click(screen.getByTestId('executor-filter-담당A'));
+    expect(screen.getByText('리플렛 1차 인쇄 집행')).toBeInTheDocument();
+    expect(screen.queryByText('현장 행사 소모품 구입')).not.toBeInTheDocument();
+
+    // Reset filter to ALL -> inline edit executor cell directly
+    fireEvent.click(screen.getByTestId('executor-filter-ALL'));
+    const execCell = container.querySelector('[data-cell-id="e-gen-1:executor"]') as HTMLElement;
+    expect(execCell).toBeInTheDocument();
+    fireEvent.doubleClick(execCell);
+    const input = screen.getByDisplayValue('담당A');
+    fireEvent.change(input, { target: { value: '담당C' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(updateEntry).toHaveBeenCalledWith('e-gen-1', { executor: '담당C' });
+  });
+});

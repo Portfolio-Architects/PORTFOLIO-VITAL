@@ -408,7 +408,7 @@ describe('Milestone 3 Empirical Challenger Stress Test Suite', () => {
 
     // Initially on Dashboard
     await waitFor(() => {
-      expect(screen.getByText('WORK VITAL')).toBeInTheDocument();
+      expect(screen.getByText('통합업무지원시스템')).toBeInTheDocument();
     });
 
     // Navigate to 'archive' via Sidebar / Top Nav
@@ -443,7 +443,7 @@ describe('Milestone 3 Empirical Challenger Stress Test Suite', () => {
     fireEvent.click(jumpWorkspaceBtns[0]);
 
     await waitFor(() => {
-      expect(screen.getByText('WORK VITAL')).toBeInTheDocument();
+      expect(screen.getByText('통합업무지원시스템')).toBeInTheDocument();
       expect(screen.getAllByText('예산관리').length).toBeGreaterThan(1);
     });
   });
