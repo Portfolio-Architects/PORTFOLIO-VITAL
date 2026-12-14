@@ -28,10 +28,12 @@ import {
   Tag,
   X,
   CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { useArchiveExplorer } from '@/hooks/useArchiveExplorer';
 import { useAdminOntology } from '@/hooks/useAdminOntology';
 import { ArchiveItem } from '@/types/archive';
+import { ArchiveDeleteConfirmModal } from '@/components/archive/ArchiveDeleteConfirmModal';
 import { ModuleType } from '@/types';
 import {
   CANONICAL_PROJECT_KEYS,
@@ -46,6 +48,7 @@ import WeeklyReportManager from '@/components/weekly/WeeklyReportManager';
 export interface ArchiveExplorerViewProps {
   onNavigateModule?: (module: ModuleType) => void;
   initialTab?: 'archive' | 'ontology' | 'weekly';
+  onTabChange?: (tab: 'archive' | 'ontology' | 'weekly') => void;
   className?: string;
 }
 
@@ -160,15 +163,23 @@ function FileCategoryIcon({ item }: { item: ArchiveItem }) {
 export function ArchiveExplorerView({
   onNavigateModule,
   initialTab = 'archive',
+  onTabChange,
   className,
 }: ArchiveExplorerViewProps = {}) {
   // 3 Workflow Hub Tabs: 'archive' (default) | 'ontology' | 'weekly'
-  const [activeTab, setActiveTab] = useState<'archive' | 'ontology' | 'weekly'>(initialTab);
+  const [activeTab, setActiveTabState] = useState<'archive' | 'ontology' | 'weekly'>(initialTab);
   const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
   if (initialTab && initialTab !== prevInitialTab) {
     setPrevInitialTab(initialTab);
-    setActiveTab(initialTab);
+    setActiveTabState(initialTab);
   }
+  const setActiveTab = useCallback(
+    (nextTab: 'archive' | 'ontology' | 'weekly') => {
+      setActiveTabState(nextTab);
+      onTabChange?.(nextTab);
+    },
+    [onTabChange]
+  );
 
   // Archive Explorer Core State
   const {
@@ -188,12 +199,38 @@ export function ArchiveExplorerView({
     selectItemForCluster,
     data,
     reindexing,
+    deletingPath,
     actionToast,
     openArchiveTarget,
+    deleteArchiveItem,
     triggerReindex,
   } = useArchiveExplorer({ initialYear: '2026년' });
 
   const [previewImage, setPreviewImage] = useState<ArchiveItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ArchiveItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const requestDeleteItem = useCallback((item: ArchiveItem) => {
+    setDeleteError(null);
+    setDeleteTarget(item);
+  }, []);
+
+  const handleConfirmDelete = useCallback(
+    async (item: ArchiveItem) => {
+      setDeleteError(null);
+      const result = await deleteArchiveItem(item);
+      if (result.ok) {
+        setPreviewImage((prev) =>
+          prev && (prev.id === item.id || prev.relPath === item.relPath) ? null : prev
+        );
+        setDeleteTarget(null);
+        setDeleteError(null);
+      } else {
+        setDeleteError(result.error || '파일 삭제 실패');
+      }
+    },
+    [deleteArchiveItem]
+  );
 
   // 6-Domain Cross-Join Registry Live State (via useAdminOntology hook)
   const { crossDomainRegistry } = useAdminOntology({ autoFetchGraph: false });
@@ -761,6 +798,20 @@ export function ArchiveExplorerView({
                               <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-900/80 text-white font-mono tabular-nums">
                                 {item.year}
                               </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  requestDeleteItem(item);
+                                }}
+                                disabled={deletingPath === item.relPath}
+                                data-testid={`archive-gallery-delete-btn-${item.id}`}
+                                className="absolute top-2 right-2 p-1.5 rounded-lg bg-white/90 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200/80 shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                title="휴지통 이동"
+                                aria-label={`삭제 ${item.name}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
 
                             {/* Metadata Box */}
@@ -876,6 +927,21 @@ export function ArchiveExplorerView({
                               <FolderOpen className="w-3.5 h-3.5" />
                               <span>폴더</span>
                             </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                requestDeleteItem(item);
+                              }}
+                              disabled={deletingPath === item.relPath}
+                              data-testid={`archive-delete-btn-${item.id}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 transition-colors cursor-pointer disabled:opacity-50"
+                              title="휴지통 이동"
+                              aria-label={`삭제 ${item.name}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>삭제</span>
+                            </button>
                           </div>
                         </div>
 
@@ -961,6 +1027,17 @@ export function ArchiveExplorerView({
                         className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-100 hover:bg-slate-700 border border-slate-700 cursor-pointer"
                       >
                         폴더 열기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => requestDeleteItem(cluster.anchor)}
+                        disabled={deletingPath === cluster.anchor.relPath}
+                        data-testid="archive-anchor-delete-btn"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/20 text-rose-200 hover:bg-rose-600/35 border border-rose-500/40 cursor-pointer disabled:opacity-50"
+                        title="휴지통 이동"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>삭제</span>
                       </button>
                     </div>
                   </div>
@@ -1064,7 +1141,7 @@ export function ArchiveExplorerView({
                         onClick={() => onNavigateModule?.('memory')}
                         className="w-full mt-2 py-1 px-2 rounded text-[10px] font-semibold bg-amber-600/10 hover:bg-amber-600/20 text-amber-700 border border-amber-200 transition-colors cursor-pointer flex items-center justify-between truncate"
                       >
-                        <span>포스트잇 열기</span>
+                        <span>업무메모 열기</span>
                         <span>→</span>
                       </button>
                     </div>
@@ -1202,6 +1279,16 @@ export function ArchiveExplorerView({
                             >
                               폴더
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => requestDeleteItem(doc)}
+                              disabled={deletingPath === doc.relPath}
+                              className="px-2 py-1 rounded text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 cursor-pointer disabled:opacity-50"
+                              title="휴지통 이동"
+                              aria-label={`삭제 ${doc.name}`}
+                            >
+                              삭제
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -1249,6 +1336,16 @@ export function ArchiveExplorerView({
                               className="px-2 py-1 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
                             >
                               폴더
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => requestDeleteItem(sh)}
+                              disabled={deletingPath === sh.relPath}
+                              className="px-2 py-1 rounded text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 cursor-pointer disabled:opacity-50"
+                              title="휴지통 이동"
+                              aria-label={`삭제 ${sh.name}`}
+                            >
+                              삭제
                             </button>
                           </div>
                         </div>
@@ -1354,11 +1451,33 @@ export function ArchiveExplorerView({
                 >
                   폴더 위치
                 </button>
+                <button
+                  type="button"
+                  onClick={() => requestDeleteItem(previewImage)}
+                  disabled={deletingPath === previewImage.relPath}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/20 text-rose-200 hover:bg-rose-600/35 border border-rose-500/40 cursor-pointer disabled:opacity-50"
+                  title="휴지통 이동"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>삭제</span>
+                </button>
               </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Safe Recycle-Bin Delete Confirmation Modal */}
+      <ArchiveDeleteConfirmModal
+        item={deleteTarget}
+        deleting={Boolean(deleteTarget && deletingPath === deleteTarget.relPath)}
+        errorMessage={deleteError}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }
