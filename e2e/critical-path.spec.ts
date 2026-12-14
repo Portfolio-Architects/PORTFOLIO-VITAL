@@ -57,8 +57,8 @@ test.describe('HCHPS UI Critical Path', () => {
     // Should be redirected to /login
     await expect(page).toHaveURL(/.*\/login/);
 
-    // Login page should have the title visible
-    await expect(page.getByRole('heading', { name: 'WORK VITAL' })).toBeVisible();
-    await expect(page.getByPlaceholder('Enter your ID')).toBeVisible();
+    // Login page should have the official public-admin title and ID input visible
+    await expect(page.getByRole('heading', { name: '통합업무지원시스템' })).toBeVisible();
+    await expect(page.getByPlaceholder('사용자 ID 입력')).toBeVisible();
   });
 });
