@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
-import { ArrowRight } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { VitalLogo } from '@/components/ui/VitalLogo';
 
 export default function LoginPage() {
@@ -22,59 +22,77 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 relative overflow-hidden font-sans">
-      <div className="w-full max-w-md p-8 bg-white rounded-2xl shadow-sm border border-slate-200/80 z-10 relative">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-100/80 text-slate-900 mb-5 border border-slate-200/80">
-            <VitalLogo className="w-8 h-8 text-slate-900" title="WORK VITAL 로고" />
-          </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-[-0.02em]">WORK VITAL</h1>
-          <p className="text-sm font-semibold text-slate-500 mt-1.5 tracking-wide">통합 업무 및 예산 관리 아키텍처</p>
+    <div className="min-h-screen flex items-center justify-center bg-[var(--surface-canvas)] p-4 font-sans">
+      <div className="w-full max-w-[420px] bg-white border border-slate-300 rounded-[2px] overflow-hidden shadow-sm">
+        {/* Official Gangnam Saeol Title Band */}
+        <div className="bg-white px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/gangnam-logo.png" alt="강남구" width={88} height={34} className="h-[30px] w-auto object-contain" />
+          <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-500">2026 회계연도</span>
+        </div>
+        <div className="bg-[#04b4ae] text-white px-5 py-2.5 border-b border-[#039c97] flex items-center gap-2">
+          <VitalLogo className="w-4 h-4 text-white shrink-0" title="통합업무지원시스템" accentColor="#ffffff" />
+          <h1 className="text-[14px] font-bold tracking-tight leading-tight">통합업무지원시스템</h1>
+          <span className="text-[11px] text-white/85 ml-auto">지방행정 예산 · 업무 관리</span>
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Username</label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors"
-              placeholder="Enter your ID"
-              required
-            />
-          </div>
-          
-          <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors"
-              placeholder="••••••••"
-              required
-            />
+        <div className="p-6">
+          <div className="flex items-center gap-1.5 pb-3 mb-4 border-b border-slate-200">
+            <Lock className="w-3.5 h-3.5 text-[#0d4e9c]" />
+            <span className="text-[13px] font-bold text-[#0a3b78]">업무 사용자 인증</span>
           </div>
 
-          {error && (
-            <div className="p-3 rounded-xl bg-red-50 text-red-600 text-xs font-bold text-center border border-red-100">
-              {error}
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <div>
+              <label htmlFor="gov-login-id" className="block text-xs font-bold text-slate-700 mb-1">
+                사용자 ID
+              </label>
+              <input
+                id="gov-login-id"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full px-3 py-2 rounded-[2px] bg-white border border-slate-300 text-slate-900 text-xs font-semibold focus:outline-none focus:border-[#1f4e8c] transition-colors"
+                placeholder="사용자 ID 입력"
+                required
+              />
             </div>
-          )}
 
-          <button
-            type="submit"
-            aria-label="로그인"
-            disabled={isLoading}
-            className="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl shadow-2xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/50 disabled:opacity-50 disabled:cursor-not-allowed mt-2 flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {isLoading ? '인증 중...' : <>로그인 <ArrowRight size={16} /></>}
-          </button>
-        </form>
-        
-        <div className="mt-6 text-center">
-          <p className="text-[11px] font-semibold text-slate-400">단일 진실 공급원(SSOT) 및 로컬 디스크 격리 작동 중</p>
+            <div>
+              <label htmlFor="gov-login-pw" className="block text-xs font-bold text-slate-700 mb-1">
+                비밀번호
+              </label>
+              <input
+                id="gov-login-pw"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3 py-2 rounded-[2px] bg-white border border-slate-300 text-slate-900 text-xs font-semibold focus:outline-none focus:border-[#1f4e8c] transition-colors"
+                placeholder="비밀번호 입력"
+                required
+              />
+            </div>
+
+            {error && (
+              <div className="p-2.5 rounded-[2px] bg-rose-50 text-rose-700 text-xs font-bold text-center border border-rose-200">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              aria-label="로그인"
+              disabled={isLoading}
+              className="w-full py-2.5 px-4 bg-[#0d4e9c] hover:bg-[#0a3b78] text-white text-xs font-bold rounded-[2px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed mt-1 cursor-pointer"
+            >
+              {isLoading ? '인증 처리 중' : '로그인'}
+            </button>
+          </form>
+
+          <div className="mt-5 pt-3 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+            <span className="font-mono tabular-nums">회계연도 2026</span>
+            <span>로컬 저장소 연동</span>
+          </div>
         </div>
       </div>
     </div>

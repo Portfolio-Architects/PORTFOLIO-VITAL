@@ -18,6 +18,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { ModuleType, Task, BudgetEntry, BudgetCategory, InventoryItem, Contact, Project, Meeting } from '@/types';
+import { acquireBodyScrollLock } from '@/lib/scroll-lock';
 
 export interface CommandItem {
   id: string;
@@ -110,20 +111,18 @@ function CommandPaletteComponent({
 
   // Handle focus, reset state, and body scroll lock when open
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      const timer = setTimeout(() => {
-        setSearchQuery('');
-        setSelectedIndex(0);
-        inputRef.current?.focus();
-      }, 50);
-      return () => {
-        clearTimeout(timer);
-        document.body.style.overflow = '';
-      };
-    } else {
-      document.body.style.overflow = '';
-    }
+    if (!isOpen) return;
+
+    const releaseScrollLock = acquireBodyScrollLock();
+    const timer = setTimeout(() => {
+      setSearchQuery('');
+      setSelectedIndex(0);
+      inputRef.current?.focus();
+    }, 50);
+    return () => {
+      clearTimeout(timer);
+      releaseScrollLock();
+    };
   }, [isOpen]);
 
   // Aggregate all searchable items (short-circuit when modal is closed)

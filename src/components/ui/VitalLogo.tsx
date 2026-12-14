@@ -4,32 +4,42 @@ export interface VitalLogoProps {
   className?: string;
   size?: number;
   title?: string;
+  /** Optional tone override ('blue' | 'white'); auto-detects 'white' when className contains text-white */
+  variant?: 'blue' | 'white';
+  /** Legacy prop preserved for backward compatibility */
+  accentColor?: string;
 }
 
 /**
- * WORK VITAL Monochrome V-Prism Geometric Mark
- * Paired with PORTFOLIO ASSET's minimalist monochrome geometric prism identity.
+ * 강남구 공식 시그니처 심볼 마크 (텍스트 제외 순수 CI 심볼)
+ * 통합업무지원시스템 타이틀 · 로그인 · 로딩 화면에 공용 적용.
  */
-export function VitalLogo({ className = 'w-7 h-7 text-slate-900', size, title }: VitalLogoProps) {
+export function VitalLogo({
+  className = 'w-5 h-5 text-[#0d4e9c]',
+  size,
+  title,
+  variant,
+  accentColor,
+}: VitalLogoProps) {
+  const isWhite =
+    variant === 'white' ||
+    className.includes('text-white') ||
+    accentColor?.toLowerCase() === '#ffffff' ||
+    accentColor?.toLowerCase() === '#fff';
+
+  const src = isWhite ? '/gangnam-symbol-white.png' : '/gangnam-symbol.png';
+  const dim = size ?? 28;
+
   return (
-    <svg
-      viewBox="0 0 28 28"
-      width={size}
-      height={size}
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      role={title ? 'img' : undefined}
-      aria-label={title}
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={src}
+      alt={title ?? ''}
+      width={dim}
+      height={dim}
       aria-hidden={title ? undefined : true}
       data-testid="vital-logo-mark"
-    >
-      {/* Left Primary Prism Arm */}
-      <path d="M2.8 5.2H7.8L14 18.6V24.6L2.8 5.2Z" fill="currentColor" />
-      {/* Right Faceted Prism Arm */}
-      <path d="M25.2 5.2H20.2L14 18.6V24.6L25.2 5.2Z" fill="currentColor" fillOpacity="0.42" />
-      {/* Center Crown Prism Diamond */}
-      <path d="M14 4.6L16.3 7.8L14 11L11.7 7.8L14 4.6Z" fill="currentColor" />
-    </svg>
+      className={`${className} object-contain select-none`}
+    />
   );
 }

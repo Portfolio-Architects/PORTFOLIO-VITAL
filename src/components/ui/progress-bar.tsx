@@ -25,9 +25,9 @@ export const ProgressBar = React.memo(function ProgressBar({
 
   return (
     <div className={`flex items-center gap-2 ${className}`}>
-      <div className="flex-1 rounded-full overflow-hidden bg-slate-100" style={{ height }}>
+      <div className="flex-1 rounded-none overflow-hidden bg-slate-200/80" style={{ height }}>
         <div
-          className="rounded-full progress-fill"
+          className="rounded-none progress-fill"
           style={{ width: `${clampedValue}%`, height: '100%', backgroundColor: barColor }}
         />
       </div>

@@ -4,6 +4,8 @@
  * Standards: Rule O (Working Surface Immunity), Rule R (Zero-Error Budget Math), Rule Q (PIPA Sanitization)
  */
 
+import { VLDS_ONTOLOGY_STAGE_HEX } from '@/lib/vlds-colors';
+
 // ============================================================================
 // 1. Semantic Edge Types & Administrative Stages
 // ============================================================================
@@ -52,34 +54,34 @@ export const STAGE_ORBIT_INDEX: Record<AdminStage, number> = {
 
 export const STAGE_COLORS: Record<AdminStage, { bg: string; text: string; border: string; hex: string }> = {
   POLICY_DIRECTIVE: {
-    bg: 'bg-blue-500/10',
-    text: 'text-blue-400',
-    border: 'border-blue-500/30',
-    hex: '#0055FF',
+    bg: 'bg-blue-50',
+    text: 'text-blue-700',
+    border: 'border-blue-200/80',
+    hex: VLDS_ONTOLOGY_STAGE_HEX.POLICY_DIRECTIVE,
   },
   OUTCOME_REPORT: {
-    bg: 'bg-emerald-500/10',
-    text: 'text-emerald-400',
-    border: 'border-emerald-500/30',
-    hex: '#00CC44',
+    bg: 'bg-emerald-50',
+    text: 'text-emerald-700',
+    border: 'border-emerald-200/80',
+    hex: VLDS_ONTOLOGY_STAGE_HEX.OUTCOME_REPORT,
   },
   AUDIT_REVIEW: {
-    bg: 'bg-rose-500/10',
-    text: 'text-rose-400',
-    border: 'border-rose-500/30',
-    hex: '#FF0044',
+    bg: 'bg-rose-50',
+    text: 'text-rose-700',
+    border: 'border-rose-200/80',
+    hex: VLDS_ONTOLOGY_STAGE_HEX.AUDIT_REVIEW,
   },
   BUDGET_PLAN: {
-    bg: 'bg-purple-500/10',
-    text: 'text-purple-400',
-    border: 'border-purple-500/30',
-    hex: '#8800FF',
+    bg: 'bg-violet-50',
+    text: 'text-violet-700',
+    border: 'border-violet-200/80',
+    hex: VLDS_ONTOLOGY_STAGE_HEX.BUDGET_PLAN,
   },
   WEEKLY_WORK: {
-    bg: 'bg-amber-500/10',
-    text: 'text-amber-400',
-    border: 'border-amber-500/30',
-    hex: '#FF6600',
+    bg: 'bg-amber-50',
+    text: 'text-amber-700',
+    border: 'border-amber-200/80',
+    hex: VLDS_ONTOLOGY_STAGE_HEX.WEEKLY_WORK,
   },
 };
 

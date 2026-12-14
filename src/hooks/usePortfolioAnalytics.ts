@@ -36,6 +36,69 @@ export interface ExecutionDiagnosisSummary {
   riskCategories: ExecutionRiskCategoryItem[];
 }
 
+export interface BudgetPendingEntryItem {
+  id: string;
+  categoryId: string;
+  purpose: string;
+  amount: number;
+  date: string;
+  ageDays: number;
+  actionType: 'general' | 'daily_expense';
+  statItem: string;
+  detailedProject: string;
+}
+
+export interface BudgetStatItemBacklog {
+  id: string;
+  categoryIds: string[];
+  detailedProject: string;
+  statItem: string;
+  formationItem?: string;
+  totalBudget: number;
+  realExecuted: number;
+  unexecutedRemaining: number;
+  pendingAmount: number;
+  pendingCount: number;
+  unplannedAmount: number;
+  dailyCashRemaining: number;
+  dailyCashUnplanned: number;
+  share: number;
+  shareLabel: string;
+  pendingEntries: BudgetPendingEntryItem[];
+}
+
+export interface BudgetProjectBacklog {
+  id: string;
+  detailedProject: string;
+  totalBudget: number;
+  realExecuted: number;
+  unexecutedRemaining: number;
+  pendingAmount: number;
+  pendingCount: number;
+  unplannedAmount: number;
+  dailyCashRemaining: number;
+  dailyCashUnplanned: number;
+  share: number;
+  shareLabel: string;
+  statItems: BudgetStatItemBacklog[];
+}
+
+export interface BudgetBacklogSummary {
+  level: 'project' | 'statItem';
+  selectedProject: string;
+  totalBudget: number;
+  realExecuted: number;
+  unexecutedRemaining: number;
+  pendingAmount: number;
+  pendingCount: number;
+  pendingShareOfRemaining: number;
+  unplannedAmount: number;
+  dailyCashRemaining: number;
+  dailyCashUnplanned: number;
+  projects: BudgetProjectBacklog[];
+  activeStatItems: BudgetStatItemBacklog[];
+}
+
 function resolveDetailedProject(category: BudgetCategory): string {
   return (
     category.detailedProject?.trim() ||
@@ -44,6 +107,34 @@ function resolveDetailedProject(category: BudgetCategory): string {
     category.name?.trim() ||
     '기타 사업'
   );
+}
+
+function resolveStatItemLabel(category: BudgetCategory): string {
+  return (
+    category.statItem?.trim() ||
+    category.name?.trim() ||
+    category.formationItem?.trim() ||
+    '기타 통계목'
+  );
+}
+
+function formatBacklogShare(amount: number, denom: number): { share: number; shareLabel: string } {
+  const rawShare = denom > 0 ? (amount / denom) * 100 : 0;
+  const share = Number(rawShare.toFixed(1));
+  const shareLabel = amount > 0 && rawShare > 0 && rawShare < 0.1 ? '<0.1%' : `${share.toFixed(1)}%`;
+  return { share, shareLabel };
+}
+
+function computeEntryAgeDays(dateStr?: string, todayUtcMs?: number): number {
+  if (!dateStr || dateStr.length < 10) return 0;
+  const y = Number(dateStr.slice(0, 4));
+  const m = Number(dateStr.slice(5, 7));
+  const d = Number(dateStr.slice(8, 10));
+  if (!y || !m || !d) return 0;
+  const entryUtc = Date.UTC(y, m - 1, d);
+  const now = new Date();
+  const refMs = todayUtcMs ?? Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.floor((refMs - entryUtc) / 86400000));
 }
 
 export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budgetEntries: BudgetEntry[]) {
@@ -77,6 +168,7 @@ export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budget
     return sum;
   }, [filteredCategories]);
   
+  // 실집행 기준(일반지출 + 일상경비 실지출, 단순 교부 issuance 및 정산 settle 제외)으로 도넛·KPI·월별 추이 0원 통일
   const executedBudget = useMemo(() => {
     const validCategoryIds = new Set<string>();
     for (let i = 0; i < filteredCategories.length; i++) {
@@ -85,8 +177,12 @@ export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budget
     let sum = 0;
     for (let i = 0; i < budgetEntries.length; i++) {
       const e = budgetEntries[i];
-      if (!e.isPlanned && e.actionType !== 'settle' && e.actionType !== 'daily_expense' && validCategoryIds.has(e.categoryId)) {
-        sum += e.actionType === 'transfer' ? -e.amount : e.amount;
+      if (!e.isPlanned && e.actionType !== 'settle' && e.actionType !== 'issuance' && e.actionType !== 'bid_saving' && validCategoryIds.has(e.categoryId)) {
+        if (e.actionType === 'transfer') {
+          sum += e.transferDirection === 'out' ? e.amount : -e.amount;
+        } else {
+          sum += e.amount;
+        }
       }
     }
     return sum;
@@ -122,9 +218,9 @@ export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budget
     }
     for (let i = 0; i < budgetEntries.length; i++) {
       const e = budgetEntries[i];
-      if (!e.isPlanned && e.actionType !== 'settle' && e.actionType !== 'daily_expense' && executedByCatId[e.categoryId] !== undefined) {
+      if (!e.isPlanned && e.actionType !== 'settle' && e.actionType !== 'issuance' && e.actionType !== 'bid_saving' && executedByCatId[e.categoryId] !== undefined) {
         if (e.actionType === 'transfer') {
-          executedByCatId[e.categoryId] -= e.amount;
+          executedByCatId[e.categoryId] += e.transferDirection === 'out' ? e.amount : -e.amount;
         } else {
           executedByCatId[e.categoryId] += e.amount;
         }
@@ -191,25 +287,36 @@ export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budget
       let dailyExecuted = 0;
       let generalPlanned = 0;
       let dailyPlanned = 0;
+      let bidSaving = 0;
 
       for (let j = 0; j < catEntries.length; j++) {
         const e = catEntries[j];
+        const inlineBidSaving =
+          !e.actionType || e.actionType === 'general'
+            ? Math.max(0, e.bidSavingAmount || 0)
+            : 0;
         if (e.isPlanned) {
           if (!e.isSettled) {
             if (e.actionType === 'daily_expense') {
               dailyPlanned += e.amount;
+            } else if (e.actionType === 'bid_saving') {
+              bidSaving += e.amount;
             } else {
               generalPlanned += e.amount;
+              if (inlineBidSaving > 0) bidSaving += inlineBidSaving;
             }
           }
         } else if (e.actionType !== 'settle') {
-          if (!e.actionType || e.actionType === 'general' || e.actionType === 'correction' || e.actionType === 'transfer') {
+          if (e.actionType === 'bid_saving') {
+            bidSaving += e.amount;
+          } else if (!e.actionType || e.actionType === 'general' || e.actionType === 'correction' || e.actionType === 'transfer') {
             if (e.actionType === 'transfer') {
               if (e.transferDirection === 'out') generalSpent += e.amount;
               else generalSpent -= e.amount;
             } else {
               generalSpent += e.amount;
             }
+            if (inlineBidSaving > 0) bidSaving += inlineBidSaving;
           } else if (e.actionType === 'issuance') {
             dailyIssued += e.amount;
           } else if (e.actionType === 'daily_expense') {
@@ -234,7 +341,7 @@ export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budget
         }
       }
 
-      const generalUnplanned = cat.totalBudget - generalSpent - dailyIssued - generalPlanned - lockedAmount;
+      const generalUnplanned = cat.totalBudget - generalSpent - dailyIssued - generalPlanned - lockedAmount - bidSaving;
       const dailyUnplanned = dailyIssued - dailyExecuted - dailyPlanned;
       const unplannedRisk = generalUnplanned + dailyUnplanned;
 
@@ -294,6 +401,340 @@ export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budget
     };
   }, [filteredCategories, budgetEntries, totalBudget]);
 
+  // 세부사업 -> 통계목 2단계 미집행 잔액·처리대기 정밀 집계 (오차 0원 수리 정합성 보장)
+  const budgetBacklog = useMemo<BudgetBacklogSummary>(() => {
+    const entriesByCatId = new Map<string, BudgetEntry[]>();
+    for (let i = 0; i < budgetEntries.length; i++) {
+      const e = budgetEntries[i];
+      let list = entriesByCatId.get(e.categoryId);
+      if (!list) {
+        list = [];
+        entriesByCatId.set(e.categoryId, list);
+      }
+      list.push(e);
+    }
+
+    const now = new Date();
+    const todayUtcMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+
+    interface StatAccum {
+      id: string;
+      categoryIds: string[];
+      detailedProject: string;
+      statItem: string;
+      formationItem?: string;
+      totalBudget: number;
+      realExecuted: number;
+      unexecutedRemaining: number;
+      pendingAmount: number;
+      pendingCount: number;
+      unplannedAmount: number;
+      dailyCashRemaining: number;
+      dailyCashUnplanned: number;
+      pendingEntries: BudgetPendingEntryItem[];
+    }
+
+    interface ProjectAccum {
+      detailedProject: string;
+      totalBudget: number;
+      realExecuted: number;
+      unexecutedRemaining: number;
+      pendingAmount: number;
+      pendingCount: number;
+      unplannedAmount: number;
+      dailyCashRemaining: number;
+      dailyCashUnplanned: number;
+      statMap: Map<string, StatAccum>;
+    }
+
+    const projectMap = new Map<string, ProjectAccum>();
+    let allTotalBudget = 0;
+    let allRealExecuted = 0;
+    let allUnexecutedRemaining = 0;
+    let allPendingAmount = 0;
+    let allPendingCount = 0;
+    let allUnplannedAmount = 0;
+    let allDailyCashRemaining = 0;
+    let allDailyCashUnplanned = 0;
+
+    for (let i = 0; i < budgetCategories.length; i++) {
+      const cat = budgetCategories[i];
+      const dp = resolveDetailedProject(cat);
+      const statLabel = resolveStatItemLabel(cat);
+      const catEntries = entriesByCatId.get(cat.id) || [];
+
+      let generalSpent = 0;
+      let dailyIssued = 0;
+      let dailyExecuted = 0;
+      let generalPlanned = 0;
+      let dailyPlanned = 0;
+      let bidSaving = 0;
+      const catPendingEntries: BudgetPendingEntryItem[] = [];
+
+      for (let j = 0; j < catEntries.length; j++) {
+        const e = catEntries[j];
+        const inlineBidSaving =
+          !e.actionType || e.actionType === 'general'
+            ? Math.max(0, e.bidSavingAmount || 0)
+            : 0;
+        if (e.isPlanned) {
+          if (!e.isSettled) {
+            if (e.actionType === 'bid_saving') {
+              bidSaving += e.amount;
+              continue;
+            }
+            const isDaily = e.actionType === 'daily_expense';
+            if (isDaily) dailyPlanned += e.amount;
+            else {
+              generalPlanned += e.amount;
+              if (inlineBidSaving > 0) bidSaving += inlineBidSaving;
+            }
+            catPendingEntries.push({
+              id: e.id,
+              categoryId: cat.id,
+              purpose: (e.purpose || '').trim() || '지출 예정',
+              amount: e.amount,
+              date: e.date || '',
+              ageDays: computeEntryAgeDays(e.date, todayUtcMs),
+              actionType: isDaily ? 'daily_expense' : 'general',
+              statItem: statLabel,
+              detailedProject: dp,
+            });
+          }
+        } else if (e.actionType !== 'settle') {
+          if (e.actionType === 'bid_saving') {
+            bidSaving += e.amount;
+          } else if (!e.actionType || e.actionType === 'general' || e.actionType === 'correction' || e.actionType === 'transfer') {
+            if (e.actionType === 'transfer') {
+              if (e.transferDirection === 'out') generalSpent += e.amount;
+              else generalSpent -= e.amount;
+            } else {
+              generalSpent += e.amount;
+            }
+            if (inlineBidSaving > 0) bidSaving += inlineBidSaving;
+          } else if (e.actionType === 'issuance') {
+            dailyIssued += e.amount;
+          } else if (e.actionType === 'daily_expense') {
+            dailyExecuted += e.amount;
+          }
+        }
+      }
+
+      let lockedAmount = 0;
+      if (cat.subItems) {
+        for (let s = 0; s < cat.subItems.length; s++) {
+          const sub = cat.subItems[s];
+          if (sub.isLocked) {
+            lockedAmount += sub.amount;
+          } else if (sub.calculations) {
+            for (let k = 0; k < sub.calculations.length; k++) {
+              if (sub.calculations[k].isLocked) {
+                lockedAmount += sub.calculations[k].amount;
+              }
+            }
+          }
+        }
+      }
+
+      const realExecuted = generalSpent + dailyExecuted;
+      const unexecutedRemaining = cat.totalBudget - realExecuted;
+      const pendingAmount = generalPlanned + dailyPlanned + lockedAmount;
+      const generalUnplanned = cat.totalBudget - generalSpent - dailyIssued - generalPlanned - lockedAmount - bidSaving;
+      const dailyUnplannedRaw = dailyIssued - dailyExecuted - dailyPlanned;
+      const unplannedAmount = generalUnplanned + dailyUnplannedRaw;
+      const dailyCashRemaining = Math.max(0, dailyIssued - dailyExecuted);
+      const dailyCashUnplanned = Math.max(0, dailyUnplannedRaw);
+
+      allTotalBudget += cat.totalBudget;
+      allRealExecuted += realExecuted;
+      allUnexecutedRemaining += unexecutedRemaining;
+      allPendingAmount += pendingAmount;
+      allPendingCount += catPendingEntries.length;
+      allUnplannedAmount += unplannedAmount;
+      allDailyCashRemaining += dailyCashRemaining;
+      allDailyCashUnplanned += dailyCashUnplanned;
+
+      let projAcc = projectMap.get(dp);
+      if (!projAcc) {
+        projAcc = {
+          detailedProject: dp,
+          totalBudget: 0,
+          realExecuted: 0,
+          unexecutedRemaining: 0,
+          pendingAmount: 0,
+          pendingCount: 0,
+          unplannedAmount: 0,
+          dailyCashRemaining: 0,
+          dailyCashUnplanned: 0,
+          statMap: new Map(),
+        };
+        projectMap.set(dp, projAcc);
+      }
+
+      projAcc.totalBudget += cat.totalBudget;
+      projAcc.realExecuted += realExecuted;
+      projAcc.unexecutedRemaining += unexecutedRemaining;
+      projAcc.pendingAmount += pendingAmount;
+      projAcc.pendingCount += catPendingEntries.length;
+      projAcc.unplannedAmount += unplannedAmount;
+      projAcc.dailyCashRemaining += dailyCashRemaining;
+      projAcc.dailyCashUnplanned += dailyCashUnplanned;
+
+      let statAcc = projAcc.statMap.get(statLabel);
+      if (!statAcc) {
+        statAcc = {
+          id: `${dp}::${statLabel}`,
+          categoryIds: [],
+          detailedProject: dp,
+          statItem: statLabel,
+          formationItem: cat.formationItem,
+          totalBudget: 0,
+          realExecuted: 0,
+          unexecutedRemaining: 0,
+          pendingAmount: 0,
+          pendingCount: 0,
+          unplannedAmount: 0,
+          dailyCashRemaining: 0,
+          dailyCashUnplanned: 0,
+          pendingEntries: [],
+        };
+        projAcc.statMap.set(statLabel, statAcc);
+      }
+
+      statAcc.categoryIds.push(cat.id);
+      statAcc.totalBudget += cat.totalBudget;
+      statAcc.realExecuted += realExecuted;
+      statAcc.unexecutedRemaining += unexecutedRemaining;
+      statAcc.pendingAmount += pendingAmount;
+      statAcc.pendingCount += catPendingEntries.length;
+      statAcc.unplannedAmount += unplannedAmount;
+      statAcc.dailyCashRemaining += dailyCashRemaining;
+      statAcc.dailyCashUnplanned += dailyCashUnplanned;
+      for (let p = 0; p < catPendingEntries.length; p++) {
+        statAcc.pendingEntries.push(catPendingEntries[p]);
+      }
+    }
+
+    const allProjectAccs = Array.from(projectMap.values());
+    const positiveProjects = allProjectAccs
+      .filter((p) => p.unexecutedRemaining > 0)
+      .sort((a, b) => b.unexecutedRemaining - a.unexecutedRemaining || a.detailedProject.localeCompare(b.detailedProject));
+
+    const overallPositiveDenom = positiveProjects.reduce((acc, p) => acc + p.unexecutedRemaining, 0);
+
+    const buildStatItemsForProject = (projAcc: ProjectAccum): BudgetStatItemBacklog[] => {
+      const positiveStats = Array.from(projAcc.statMap.values())
+        .filter((s) => s.unexecutedRemaining > 0)
+        .sort((a, b) => b.unexecutedRemaining - a.unexecutedRemaining || a.statItem.localeCompare(b.statItem));
+      const statDenom = positiveStats.reduce((acc, s) => acc + s.unexecutedRemaining, 0);
+
+      return positiveStats.map((s) => {
+        const { share, shareLabel } = formatBacklogShare(s.unexecutedRemaining, statDenom);
+        const sortedEntries = [...s.pendingEntries].sort(
+          (a, b) => b.ageDays - a.ageDays || b.amount - a.amount || a.id.localeCompare(b.id)
+        );
+        return {
+          id: s.id,
+          categoryIds: s.categoryIds,
+          detailedProject: s.detailedProject,
+          statItem: s.statItem,
+          formationItem: s.formationItem,
+          totalBudget: s.totalBudget,
+          realExecuted: s.realExecuted,
+          unexecutedRemaining: s.unexecutedRemaining,
+          pendingAmount: s.pendingAmount,
+          pendingCount: s.pendingCount,
+          unplannedAmount: s.unplannedAmount,
+          dailyCashRemaining: s.dailyCashRemaining,
+          dailyCashUnplanned: s.dailyCashUnplanned,
+          share,
+          shareLabel,
+          pendingEntries: sortedEntries,
+        };
+      });
+    };
+
+    const projects: BudgetProjectBacklog[] = positiveProjects.map((p) => {
+      const { share, shareLabel } = formatBacklogShare(p.unexecutedRemaining, overallPositiveDenom);
+      return {
+        id: `dp-${p.detailedProject}`,
+        detailedProject: p.detailedProject,
+        totalBudget: p.totalBudget,
+        realExecuted: p.realExecuted,
+        unexecutedRemaining: p.unexecutedRemaining,
+        pendingAmount: p.pendingAmount,
+        pendingCount: p.pendingCount,
+        unplannedAmount: p.unplannedAmount,
+        dailyCashRemaining: p.dailyCashRemaining,
+        dailyCashUnplanned: p.dailyCashUnplanned,
+        share,
+        shareLabel,
+        statItems: buildStatItemsForProject(p),
+      };
+    });
+
+    if (selectedProject === 'ALL') {
+      const pendingShareOfRemaining =
+        allUnexecutedRemaining > 0 ? (allPendingAmount / allUnexecutedRemaining) * 100 : 0;
+      return {
+        level: 'project',
+        selectedProject,
+        totalBudget: allTotalBudget,
+        realExecuted: allRealExecuted,
+        unexecutedRemaining: allUnexecutedRemaining,
+        pendingAmount: allPendingAmount,
+        pendingCount: allPendingCount,
+        pendingShareOfRemaining,
+        unplannedAmount: allUnplannedAmount,
+        dailyCashRemaining: allDailyCashRemaining,
+        dailyCashUnplanned: allDailyCashUnplanned,
+        projects,
+        activeStatItems: [],
+      };
+    }
+
+    const selectedAcc = projectMap.get(selectedProject);
+    if (!selectedAcc) {
+      return {
+        level: 'statItem',
+        selectedProject,
+        totalBudget: 0,
+        realExecuted: 0,
+        unexecutedRemaining: 0,
+        pendingAmount: 0,
+        pendingCount: 0,
+        pendingShareOfRemaining: 0,
+        unplannedAmount: 0,
+        dailyCashRemaining: 0,
+        dailyCashUnplanned: 0,
+        projects,
+        activeStatItems: [],
+      };
+    }
+
+    const activeStatItems = buildStatItemsForProject(selectedAcc);
+    const pendingShareOfRemaining =
+      selectedAcc.unexecutedRemaining > 0
+        ? (selectedAcc.pendingAmount / selectedAcc.unexecutedRemaining) * 100
+        : 0;
+
+    return {
+      level: 'statItem',
+      selectedProject,
+      totalBudget: selectedAcc.totalBudget,
+      realExecuted: selectedAcc.realExecuted,
+      unexecutedRemaining: selectedAcc.unexecutedRemaining,
+      pendingAmount: selectedAcc.pendingAmount,
+      pendingCount: selectedAcc.pendingCount,
+      pendingShareOfRemaining,
+      unplannedAmount: selectedAcc.unplannedAmount,
+      dailyCashRemaining: selectedAcc.dailyCashRemaining,
+      dailyCashUnplanned: selectedAcc.dailyCashUnplanned,
+      projects,
+      activeStatItems,
+    };
+  }, [budgetCategories, budgetEntries, selectedProject]);
+
 
   // Monthly Execution Trend Analysis & Target Spend-down Planner
   const { 
@@ -333,19 +774,24 @@ export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budget
         monthIdx = (e.date.charCodeAt(5) - 48) * 10 + (e.date.charCodeAt(6) - 48) - 1;
       }
 
-      if (!e.isPlanned && e.actionType !== 'settle') {
-        if (e.actionType !== 'daily_expense' && monthIdx >= 0 && monthIdx < 12) {
-          const amount = e.actionType === 'transfer' ? -e.amount : e.amount;
+      if (!e.isPlanned && e.actionType !== 'settle' && e.actionType !== 'bid_saving') {
+        if (e.actionType !== 'issuance' && monthIdx >= 0 && monthIdx < 12) {
+          const amount =
+            e.actionType === 'transfer'
+              ? e.transferDirection === 'out'
+                ? e.amount
+                : -e.amount
+              : e.amount;
           monthlyAmounts[monthIdx] += amount;
         }
         if (e.actionType !== 'issuance' && executedNoIssuanceByCatId[e.categoryId] !== undefined) {
           if (e.actionType === 'transfer') {
-            executedNoIssuanceByCatId[e.categoryId] -= e.amount;
+            executedNoIssuanceByCatId[e.categoryId] += e.transferDirection === 'out' ? e.amount : -e.amount;
           } else {
             executedNoIssuanceByCatId[e.categoryId] += e.amount;
           }
         }
-      } else if (e.isPlanned) {
+      } else if (e.isPlanned && !e.isSettled && e.actionType !== 'bid_saving') {
         if (monthIdx >= 0 && monthIdx <= 11) {
           plannedMonthlyAmounts[monthIdx] += e.amount;
         }
@@ -533,6 +979,7 @@ export function usePortfolioAnalytics(budgetCategories: BudgetCategory[], budget
     pieData,
     breakdownData,
     executionDiagnosis,
+    budgetBacklog,
     monthlyExecutionData,
     maxSpendMonth,
     avgMonthlySpend,

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo, useTransition } from 'react';
 import dynamic from 'next/dynamic';
-import { ModuleType } from '@/types';
+import { ModuleType, BudgetFocusTarget } from '@/types';
 import { useTasks } from '@/hooks/useTasks';
 import { useBudget } from '@/hooks/useBudget';
 import { useInventory } from '@/hooks/useInventory';
@@ -11,8 +11,9 @@ import { useProjects } from '@/hooks/useProjects';
 import { useContacts } from '@/hooks/useContacts';
 import { useWorkingMemory } from '@/hooks/useWorkingMemory';
 import { useAuth } from '@/hooks/useAuth';
-import { Sidebar } from '@/components/Sidebar';
+import { Sidebar, DEFAULT_SUB_NAV_MAP } from '@/components/Sidebar';
 import { VitalLogo } from '@/components/ui/VitalLogo';
+import type { YangjaeReportTab } from '@/components/festival/yangjae/types';
 import { syncTombstones } from '@/lib/sheets-api';
 import YangjaeFestivalSkeleton from '@/components/skeletons/YangjaeFestivalSkeleton';
 import { PortfolioDashboardViewSkeleton } from '@/components/skeletons/PortfolioDashboardViewSkeleton';
@@ -151,6 +152,11 @@ export interface ProtectedAppProps {
 export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
   const [activeModule, setActiveModule] = useState<ModuleType>('dashboard');
   const [workspaceInitialTab, setWorkspaceInitialTab] = useState<'budget' | 'simulator'>('budget');
+  const [budgetSubView, setBudgetSubView] = useState<'categories' | 'plan'>('categories');
+  const [dashboardSubTab, setDashboardSubTab] = useState<'backlog' | 'board'>('backlog');
+  const [festivalSubTab, setFestivalSubTab] = useState<YangjaeReportTab>('playbook');
+  const [archiveSubTab, setArchiveSubTab] = useState<'archive' | 'ontology' | 'weekly'>('archive');
+  const [budgetFocusTarget, setBudgetFocusTarget] = useState<BudgetFocusTarget | null>(null);
   const [workspaceFocusSeq, setWorkspaceFocusSeq] = useState(0);
   const [visitedModules, setVisitedModules] = useState<Record<ModuleType, boolean>>({
     dashboard: true,
@@ -275,7 +281,9 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
     }
     startTabTransition(() => {
       if (module === 'simulator') {
+        setBudgetFocusTarget(null);
         setWorkspaceInitialTab('simulator');
+        setBudgetSubView('plan');
         setWorkspaceFocusSeq(prev => prev + 1);
         setActiveModule('workspace');
         setVisitedModules(prev => prev.workspace ? prev : { ...prev, workspace: true });
@@ -283,14 +291,83 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
         return;
       }
       if (module === 'workspace') {
+        setBudgetFocusTarget(null);
         setWorkspaceInitialTab('budget');
+        setBudgetSubView('categories');
         setWorkspaceFocusSeq(prev => prev + 1);
+      }
+      if (module === 'dashboard') {
+        setDashboardSubTab('backlog');
       }
       setActiveModule(module);
       setVisitedModules(prev => prev[module] ? prev : { ...prev, [module]: true });
       localStorage.setItem('hchps_active_module', module);
     });
   }, []);
+
+  const handleNavigateBudget = useCallback((target: BudgetFocusTarget) => {
+    startTabTransition(() => {
+      setBudgetFocusTarget(target);
+      setWorkspaceInitialTab(target.subView === 'plan' ? 'simulator' : 'budget');
+      setBudgetSubView(target.subView === 'plan' ? 'plan' : 'categories');
+      setWorkspaceFocusSeq(prev => prev + 1);
+      setActiveModule('workspace');
+      setVisitedModules(prev => prev.workspace ? prev : { ...prev, workspace: true });
+      localStorage.setItem('hchps_active_module', 'workspace');
+    });
+  }, []);
+
+  const activeSubNavItems = useMemo(() => {
+    return DEFAULT_SUB_NAV_MAP[activeModule] ?? DEFAULT_SUB_NAV_MAP.dashboard;
+  }, [activeModule]);
+
+  const activeSubNavId = useMemo(() => {
+    if (activeModule === 'dashboard') return dashboardSubTab;
+    if (activeModule === 'workspace' || activeModule === 'simulator') return budgetSubView;
+    if (activeModule === 'festival') return festivalSubTab;
+    if (activeModule === 'archive') return archiveSubTab;
+    return activeSubNavItems[0]?.id ?? '';
+  }, [activeModule, dashboardSubTab, budgetSubView, festivalSubTab, archiveSubTab, activeSubNavItems]);
+
+  const handleSubNavSelect = useCallback((subId: string) => {
+    if (activeModule === 'dashboard') {
+      const next = subId === 'board' ? 'board' : 'backlog';
+      setDashboardSubTab(next);
+      if (typeof document !== 'undefined') {
+        if (next === 'board') {
+          document.getElementById('dashboard-section-board')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          const scroller = document.getElementById('main-scroll-container');
+          if (scroller && typeof scroller.scrollTo === 'function') {
+            scroller.scrollTo({ top: 0, behavior: 'smooth' });
+          } else if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }
+      }
+      return;
+    }
+
+    if (activeModule === 'workspace' || activeModule === 'simulator') {
+      const nextSub: 'categories' | 'plan' = subId === 'plan' ? 'plan' : 'categories';
+      setBudgetFocusTarget(null);
+      setBudgetSubView(nextSub);
+      setWorkspaceInitialTab(nextSub === 'plan' ? 'simulator' : 'budget');
+      setWorkspaceFocusSeq(prev => prev + 1);
+      return;
+    }
+
+    if (activeModule === 'festival') {
+      setFestivalSubTab(subId as YangjaeReportTab);
+      return;
+    }
+
+    if (activeModule === 'archive') {
+      if (subId === 'archive' || subId === 'ontology' || subId === 'weekly') {
+        setArchiveSubTab(subId);
+      }
+    }
+  }, [activeModule]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.targetTouches[0].clientX;
@@ -322,9 +399,28 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
     touchEndX.current = null;
   };
 
+  const subModuleLabel = useMemo(() => {
+    switch (activeModule) {
+      case 'workspace':
+        return '예산관리';
+      case 'festival':
+        return '양재천 페스티벌';
+      case 'simulator':
+        return '예산 시뮬레이터';
+      case 'project':
+        return '사업 관리';
+      case 'archive':
+        return '문서 보관함';
+      case 'memory':
+        return '업무메모';
+      default:
+        return '';
+    }
+  }, [activeModule]);
+
   return (
     <div 
-      className="flex flex-col min-h-screen bg-[#f8fafc]"
+      className="flex flex-col min-h-screen bg-[var(--surface-canvas)]"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -336,6 +432,10 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
         appMode={appMode}
         onModeChange={onModeChange}
         onPreloadModule={preloadModule}
+        onLogout={handleLogout}
+        subNavItems={activeSubNavItems}
+        activeSubNavId={activeSubNavId}
+        onSubNavSelect={handleSubNavSelect}
         isContactsOpen={isContactsOpen}
         onToggleContacts={handleToggleContacts}
         onPreloadContacts={handlePreloadContacts}
@@ -345,54 +445,27 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
         onPreloadStickyNotes={handlePreloadStickyNotes}
       />
 
-      <main id="main-scroll-container" className="flex-1 pb-28 sm:pb-12 overflow-y-auto custom-scrollbar">
-        <div className="w-full max-w-[2400px] mx-auto px-4 sm:px-8 xl:px-12 2xl:px-16 flex flex-col gap-4 sm:gap-5">
-          
-          {/* VLDS Compact Page Title Header (Aligned with Portfolio Asset Rhythm) */}
-          <div className="flex flex-col gap-2 pt-5 sm:pt-7 pb-4 sm:pb-5 border-b border-slate-200/75 shrink-0">
+      <main id="main-scroll-container" className="flex-1 pb-20 sm:pb-8">
+        <div className="w-full max-w-[2400px] mx-auto px-4 sm:px-8 xl:px-12 2xl:px-16 flex flex-col gap-3.5 sm:gap-4">
+
+          {/* Page Title Header (Original WORK VITAL Position: 통합업무지원시스템 + Emblem) */}
+          <div
+            data-testid="gov-screen-subheader"
+            className="flex flex-col gap-2 pt-5 sm:pt-7 pb-4 sm:pb-5 border-b border-slate-200 shrink-0"
+          >
             <div className="flex items-center gap-3 sm:min-h-[36px] min-w-0">
               <VitalLogo
-                className="w-6 h-6 sm:w-7 sm:h-7 text-slate-900 shrink-0"
-                title={appMode === 'VITAL' ? 'WORK VITAL 로고' : `${appMode} 로고`}
+                className="w-6 h-6 sm:w-7 sm:h-7 text-[#0d4e9c] shrink-0"
+                title="통합업무지원시스템 로고"
               />
-              <h1 className="text-xl sm:text-2xl lg:text-[26px] leading-none font-extrabold tracking-[-0.02em] text-slate-900 shrink-0">
-                {appMode === 'VITAL'
-                  ? 'WORK VITAL'
-                  : activeModule === 'dashboard'
-                  ? `${appMode} 대시보드`
-                  : `${appMode} ${
-                      activeModule === 'workspace'
-                        ? '예산관리'
-                        : activeModule === 'festival'
-                        ? '양재천 페스티벌'
-                        : activeModule === 'simulator'
-                        ? '예산 시뮬레이터'
-                        : activeModule === 'project'
-                        ? '사업 관리'
-                        : activeModule === 'archive'
-                        ? '문서 보관함'
-                        : activeModule === 'memory'
-                        ? '포스트잇'
-                        : ''
-                    }`}
+              <h1 className="text-xl sm:text-2xl lg:text-[24px] leading-none font-extrabold tracking-[-0.02em] text-[#0a3b78] shrink-0">
+                통합업무지원시스템
               </h1>
-              {appMode === 'VITAL' && activeModule !== 'dashboard' && (
+              {activeModule !== 'dashboard' && subModuleLabel && (
                 <>
-                  <span className="h-4 sm:h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
-                  <span className="text-sm sm:text-base font-bold text-slate-500 tracking-tight truncate">
-                    {activeModule === 'workspace'
-                      ? '예산관리'
-                      : activeModule === 'festival'
-                      ? '양재천 페스티벌'
-                      : activeModule === 'simulator'
-                      ? '예산 시뮬레이터'
-                      : activeModule === 'project'
-                      ? '사업 관리'
-                      : activeModule === 'archive'
-                      ? '문서 보관함'
-                      : activeModule === 'memory'
-                      ? '포스트잇'
-                      : ''}
+                  <span className="h-4 sm:h-5 w-px bg-slate-300 shrink-0" aria-hidden="true" />
+                  <span className="text-sm sm:text-base font-bold text-slate-600 tracking-tight truncate">
+                    {subModuleLabel}
                   </span>
                 </>
               )}
@@ -411,6 +484,7 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
                   onLogout={handleLogout}
                   appMode={appMode}
                   onNavigateModule={handleModuleChange}
+                  onNavigateBudget={handleNavigateBudget}
                 />
               </div>
             )}
@@ -418,7 +492,12 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
             {/* Workspace (Unified Budget Control Board) */}
             {visitedModules.workspace && (
               <div className={activeModule === 'workspace' ? 'block' : 'hidden'}>
-                <WorkspaceView initialTab={workspaceInitialTab} focusSeq={workspaceFocusSeq} />
+                <WorkspaceView
+                  initialTab={workspaceInitialTab}
+                  focusSeq={workspaceFocusSeq}
+                  focusTarget={budgetFocusTarget}
+                  onSubViewChange={setBudgetSubView}
+                />
               </div>
             )}
 
@@ -432,26 +511,34 @@ export function ProtectedApp({ appMode, onModeChange }: ProtectedAppProps) {
             {/* 2026 Yangjae Festival Dashboard */}
             {visitedModules.festival && (
               <div className={activeModule === 'festival' ? 'block' : 'hidden'}>
-                <YangjaeFestivalDashboard isActive={activeModule === 'festival'} />
+                <YangjaeFestivalDashboard
+                  isActive={activeModule === 'festival'}
+                  activeTab={festivalSubTab}
+                  onTabChange={setFestivalSubTab}
+                />
               </div>
             )}
 
             {/* Archive Explorer */}
             {visitedModules.archive && (
               <div className={activeModule === 'archive' ? 'block' : 'hidden'}>
-                <ArchiveExplorerView onNavigateModule={handleModuleChange} />
+                <ArchiveExplorerView
+                  onNavigateModule={handleModuleChange}
+                  initialTab={archiveSubTab}
+                  onTabChange={setArchiveSubTab}
+                />
               </div>
             )}
           </div>
 
-          {/* Common Footer */}
-          <div id="dashboard-footer" className="mt-8 pt-8 pb-4 border-t border-slate-200/80 shrink-0">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-medium text-slate-400">
-              <span className="font-mono tabular-nums">© 2026 {appMode === 'VITAL' ? 'WORK VITAL' : appMode}</span>
-              <span className="flex items-center gap-3">
-                <span>실시간 동기화</span>
-                <span className="text-slate-300">·</span> 
-                <button onClick={handleLogout} className="text-slate-600 hover:text-slate-900 font-semibold transition-colors cursor-pointer">로그아웃</button>
+          {/* Common Public-Admin Status Footer */}
+          <div id="dashboard-footer" className="mt-4 pt-3 pb-2 border-t border-slate-200 shrink-0">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-medium text-slate-500">
+              <span className="font-mono tabular-nums">통합업무지원시스템 · 2026 회계연도</span>
+              <span className="flex items-center gap-2.5">
+                <span>로컬 데이터 동기화</span>
+                <span className="text-slate-300">|</span>
+                <button onClick={handleLogout} className="text-[#0d4e9c] hover:underline font-bold transition-colors cursor-pointer">로그아웃</button>
               </span>
             </div>
           </div>

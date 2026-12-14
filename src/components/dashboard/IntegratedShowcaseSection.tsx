@@ -31,6 +31,7 @@ import { SectionHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SegmentedTabs, SegmentedTabItem } from '@/components/ui/segmented-tabs';
+import { ArchiveDeleteConfirmModal } from '@/components/archive/ArchiveDeleteConfirmModal';
 import { WORKING_MEMORY_CATEGORIES } from '@/lib/working-memory-parser';
 
 export interface IntegratedShowcaseSectionProps {
@@ -158,9 +159,33 @@ export function IntegratedShowcaseSection({
  setCategory,
  data,
  loading: archiveLoading,
+ deletingPath,
  actionToast,
  openArchiveTarget,
+ deleteArchiveItem,
   } = useArchiveExplorer({ initialYear: '2026년' });
+
+ const [deleteTarget, setDeleteTarget] = useState<ArchiveItem | null>(null);
+ const [deleteError, setDeleteError] = useState<string | null>(null);
+
+ const requestDeleteItem = useCallback((item: ArchiveItem) => {
+   setDeleteError(null);
+   setDeleteTarget(item);
+ }, []);
+
+ const handleConfirmDelete = useCallback(
+   async (item: ArchiveItem) => {
+     setDeleteError(null);
+     const result = await deleteArchiveItem(item);
+     if (result.ok) {
+       setDeleteTarget(null);
+       setDeleteError(null);
+     } else {
+       setDeleteError(result.error || '파일 삭제 실패');
+     }
+   },
+   [deleteArchiveItem]
+ );
 
  const totalIndexedCount = data?.totalIndexed ?? 422;
  const totalMatchedCount = data?.totalMatched ?? 0;
@@ -193,7 +218,7 @@ export function IntegratedShowcaseSection({
     <section
  data-testid="integrated-showcase-section"
  aria-label="행정 게시판"
- className={`w-full max-w-full overflow-hidden bg-white rounded-xl border border-slate-200/80 shadow-2xs p-5 sm:p-6 mt-6 text-slate-900 ${className}`}
+ className={`w-full max-w-full overflow-hidden gov-panel rounded-xl p-4 sm:p-5 mt-2 text-slate-900 ${className}`}
     >
       {/* Action Toast Feedback */}
       {actionToast && (
@@ -657,6 +682,18 @@ export function IntegratedShowcaseSection({
                           <FolderOpen className="w-3.5 h-3.5" />
                           <span>폴더</span>
                         </button>
+                        <button
+ type="button"
+ onClick={() => requestDeleteItem(item)}
+ disabled={deletingPath === item.relPath}
+ data-testid={`showcase-archive-delete-btn-${item.id}`}
+ className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 transition-colors cursor-pointer disabled:opacity-50"
+ title="휴지통 이동"
+ aria-label={`삭제 ${item.name}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>삭제</span>
+                        </button>
                       </div>
                     </div>
 
@@ -902,6 +939,17 @@ export function IntegratedShowcaseSection({
                             >
                               위치
                             </button>
+                            <button
+ type="button"
+ onClick={() => requestDeleteItem(item)}
+ disabled={deletingPath === item.relPath}
+ data-testid={`showcase-split-delete-btn-${item.id}`}
+ className="px-1.5 py-1 rounded text-[10.5px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 cursor-pointer disabled:opacity-50"
+ title="휴지통 이동"
+ aria-label={`삭제 ${item.name}`}
+                            >
+                              삭제
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -926,6 +974,17 @@ export function IntegratedShowcaseSection({
           </div>
         </div>
       )}
+
+      <ArchiveDeleteConfirmModal
+        item={deleteTarget}
+        deleting={Boolean(deleteTarget && deletingPath === deleteTarget.relPath)}
+        errorMessage={deleteError}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </section>
   );
 }

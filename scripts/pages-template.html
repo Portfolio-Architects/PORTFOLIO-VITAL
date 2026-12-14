@@ -17,11 +17,59 @@
 
   <link rel="icon" href="/icon.png" sizes="64x64" type="image/png" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            white: '#fcfcfb',
+            slate: {
+              50: '#f6f6f5',
+              100: '#ededeb',
+              200: '#dde0e4',
+              300: '#c4c9d0',
+              400: '#86909e',
+              500: '#636f7e',
+              600: '#4e5968',
+              700: '#3d4756',
+              800: '#303a48',
+              900: '#27303e',
+              950: '#1e2632',
+            },
+            emerald: {
+              50: '#ecf5f1',
+              100: '#d9ebe3',
+              200: '#b9d9cb',
+              500: '#3c8c72',
+              600: '#2a755d',
+              700: '#215e4b',
+            },
+            amber: {
+              50: '#f9f3e8',
+              100: '#f2e5cf',
+              200: '#e3cba5',
+              600: '#a6651c',
+              700: '#8a5215',
+              800: '#734312',
+            },
+            rose: {
+              50: '#f9edef',
+              100: '#f2dce0',
+              200: '#e3bec5',
+              600: '#b54050',
+              700: '#963140',
+            },
+          },
+        },
+      },
+    };
+  </script>
   <style>
     :root {
-      --bg: #f8fafc;
-      --border: rgba(226, 232, 240, 0.85);
-      --shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+      --bg: #f4f4f2;
+      --surface-card: #fcfcfb;
+      --border: rgba(214, 218, 224, 0.85);
+      --shadow: 0 1px 2px 0 rgba(39, 48, 62, 0.04);
     }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; background-color: var(--bg); }
     .no-scrollbar::-webkit-scrollbar { display: none; }

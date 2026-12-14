@@ -36,7 +36,7 @@ export function ClientApp() {
   }, []);
 
   useEffect(() => {
-    document.title = 'PORTFOLIO - VITAL';
+    document.title = '통합업무지원시스템';
   }, [appMode]);
 
   const handleModeChange = useCallback(() => {

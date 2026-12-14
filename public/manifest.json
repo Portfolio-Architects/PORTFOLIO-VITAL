@@ -1,12 +1,12 @@
 {
-  "name": "WORK VITAL",
-  "short_name": "WORK VITAL",
-  "description": "개인용 업무관리 시스템 - 업무, 예산, 재고, 미팅, 프로젝트 통합 관리",
+  "name": "통합업무지원시스템",
+  "short_name": "업무지원",
+  "description": "지방행정 예산 · 사업 · 문서 통합업무지원시스템",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f172a",
+  "background_color": "#fafafa",
+  "theme_color": "#0d4e9c",
   "icons": [
     {
       "src": "/icon-192x192.png",

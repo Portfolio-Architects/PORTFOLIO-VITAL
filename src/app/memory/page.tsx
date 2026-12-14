@@ -10,7 +10,7 @@ export const metadata = {
 
 export default function DedicatedWorkingMemoryRoutePage() {
   return (
-    <main className="min-h-screen bg-[#f8fafc] pb-16">
+    <main className="min-h-screen bg-[var(--surface-canvas)] pb-16">
       <div className="max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 pt-6 sm:pt-8 space-y-6">
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200/80">
           <div className="flex items-center gap-3.5">

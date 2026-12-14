@@ -23,6 +23,13 @@ export interface Task {
 // ============ Budget Module ============
 export type BudgetActionType = 'general' | 'issuance' | 'daily_expense' | 'bid_saving' | 'transfer' | 'correction' | 'settle'; // 일반품의, 일상경비교부, 일상경비지출, 낙찰차액(집행유보·불용), 이용/전용, 정정, 정산(결산)
 
+export interface BudgetFocusTarget {
+  detailedProject?: string;
+  statItem?: string;
+  categoryId?: string;
+  subView?: 'categories' | 'plan';
+}
+
 export interface BudgetFundingSplit {
   source: string;
   amount: number;
@@ -91,9 +98,11 @@ export interface BudgetEntry {
   relatedPlanId?: string; // 실제 지출(isPlanned:false)일 경우 연관된 품의서(isPlanned:true)의 ID
   
   entryType?: 'approval'; // Deprecated
-  actionType?: BudgetActionType; // 일반품의, 일상경비 교부, 일상경비 지출
+  actionType?: BudgetActionType; // 일반품의, 일상경비 교부, 일상경비 지출, 낙찰차액
+  bidSavingAmount?: number; // 연계 낙찰차액(집행유보·불용 확정액)
   inventoryItemId?: string;
   docRegNum?: string; // 시행 문서 번호 (보건행정과-00000)
+  executor?: string; // 집행자 (담당자/팀원)
   linkedSubItemId?: string; // 세부 산출내역(통제 항목) 연결 ID
   checked?: boolean;
   fundingSource?: string;

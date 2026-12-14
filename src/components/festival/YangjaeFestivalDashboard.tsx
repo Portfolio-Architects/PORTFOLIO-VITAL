@@ -100,11 +100,15 @@ const getServerIsLocalAdmin = () => false;
 export interface YangjaeFestivalDashboardProps {
   isActive?: boolean;
   initialTab?: YangjaeReportTab;
+  activeTab?: YangjaeReportTab;
+  onTabChange?: (tab: YangjaeReportTab) => void;
 }
 
 function YangjaeFestivalDashboardComponent({
   isActive = true,
   initialTab = 'playbook',
+  activeTab,
+  onTabChange,
 }: YangjaeFestivalDashboardProps = {}) {
   const { data = YANGJAE_FALLBACK_DATA } = useYangjaeFestival(isActive);
   const saveMutation = useSaveYangjaeFestival();
@@ -205,14 +209,24 @@ function YangjaeFestivalDashboardComponent({
   const [selectedTargetMilestoneId, setSelectedTargetMilestoneId] = useState<number | null>(null);
   const [isTransferring, setIsTransferring] = useState<boolean>(false);
 
-  const [selectedTab, setSelectedTab] = useState<YangjaeReportTab>(initialTab);
+  const [selectedTab, setSelectedTab] = useState<YangjaeReportTab>(activeTab ?? initialTab);
+  const [prevControlledTab, setPrevControlledTab] = useState<YangjaeReportTab | undefined>(activeTab);
   const [visitedFestivalTabs, setVisitedFestivalTabs] = useState<Record<YangjaeReportTab, boolean>>({
-    playbook: initialTab === 'playbook',
-    milestones: initialTab === 'milestones',
-    booths: initialTab === 'booths',
-    duties: initialTab === 'duties',
-    schedule: initialTab === 'schedule',
+    playbook: (activeTab ?? initialTab) === 'playbook',
+    milestones: (activeTab ?? initialTab) === 'milestones',
+    booths: (activeTab ?? initialTab) === 'booths',
+    duties: (activeTab ?? initialTab) === 'duties',
+    schedule: (activeTab ?? initialTab) === 'schedule',
   });
+  if (activeTab && activeTab !== prevControlledTab) {
+    setPrevControlledTab(activeTab);
+    if (selectedTab !== activeTab) {
+      setSelectedTab(activeTab);
+    }
+    if (!visitedFestivalTabs[activeTab]) {
+      setVisitedFestivalTabs((prev) => ({ ...prev, [activeTab]: true }));
+    }
+  }
   const [selectedCategory, setSelectedCategory] = useState<string>('전체');
   const [scheduleSearchQuery, setScheduleSearchQuery] = useState<string>('');
   const [dutySearchQuery, setDutySearchQuery] = useState<string>('');
@@ -445,7 +459,8 @@ function YangjaeFestivalDashboardComponent({
   const handleSelectTab = useCallback((tabId: YangjaeReportTab) => {
     setVisitedFestivalTabs((prev) => (prev[tabId] ? prev : { ...prev, [tabId]: true }));
     setSelectedTab(tabId);
-  }, []);
+    onTabChange?.(tabId);
+  }, [onTabChange]);
 
   const activeSchedule = useMemo(() => {
     const list = (data?.schedule || YANGJAE_FALLBACK_DATA.schedule || []) as ScheduleItem[];
@@ -1568,13 +1583,7 @@ function YangjaeFestivalDashboardComponent({
                   무사고 {historySummary?.safetySummary.accidents ?? 0}건
                 </span>
               </div>
-              <div className="pt-2 border-t border-slate-100 space-y-1">
-                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-slate-900 rounded-full"
-                    style={{ width: `${checklistProgress.pct}%` }}
-                  />
-                </div>
+              <div className="pt-2 border-t border-slate-100">
                 <div className="flex justify-between text-[11px] font-mono tabular-nums text-slate-500">
                   <span>진행률 {checklistProgress.pct}%</span>
                   <span>민원 {historySummary?.safetySummary.complaints ?? 1}건 교훈</span>

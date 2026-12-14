@@ -17,7 +17,7 @@ export function Card({
 }: CardProps) {
   return (
     <div
-      className={`bg-white rounded-xl border border-slate-200/85 shadow-2xs ${
+      className={`bg-white rounded-[2px] border border-slate-200 ${
         hover ? 'card-hover cursor-pointer' : ''
       } ${offscreenIsolate ? 'vlds-cv-card' : ''} ${className}`}
       onClick={onClick}
@@ -36,8 +36,12 @@ export function CardHeader({
   className?: string;
   density?: 'compact' | 'default';
 }) {
-  const padClass = density === 'compact' ? 'px-4 py-2.5' : 'px-5 py-3.5';
-  return <div className={`${padClass} border-b border-slate-100 ${className}`}>{children}</div>;
+  const padClass = density === 'compact' ? 'px-3.5 py-2' : 'px-4 py-2.5';
+  return (
+    <div className={`${padClass} bg-[var(--gov-panel-header)] border-b border-slate-200 ${className}`}>
+      {children}
+    </div>
+  );
 }
 
 export function CardContent({
@@ -49,7 +53,7 @@ export function CardContent({
   className?: string;
   density?: 'compact' | 'default';
 }) {
-  const padClass = density === 'compact' ? 'px-4 py-3' : 'px-5 py-4';
+  const padClass = density === 'compact' ? 'px-3.5 py-2.5' : 'px-4 py-3.5';
   return <div className={`${padClass} ${className}`}>{children}</div>;
 }
 
@@ -73,18 +77,18 @@ export const SectionHeader = React.memo(function SectionHeader({
   icon,
   headingLevel = 'h2',
   noBorder = false,
-  titleClassName = 'text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight',
+  titleClassName = 'text-[14px] sm:text-[15px] font-bold text-[#0a3b78] tracking-tight',
   className = '',
 }: SectionHeaderProps) {
   const HeadingTag = headingLevel;
-  const borderClass = noBorder ? '' : 'pb-3.5 border-b border-slate-100';
+  const borderClass = noBorder ? '' : 'pb-2.5 border-b border-slate-200';
 
   return (
     <div
-      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${borderClass} ${className}`}
+      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${borderClass} ${className}`}
     >
-      <div className="flex items-center gap-3 min-w-0">
-        {icon && <div className="shrink-0">{icon}</div>}
+      <div className="flex items-center gap-2 min-w-0">
+        {icon ? <div className="shrink-0">{icon}</div> : <span className="gov-square-bullet" aria-hidden="true" />}
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <HeadingTag className={`${titleClassName} truncate`}>{title}</HeadingTag>
@@ -93,7 +97,7 @@ export const SectionHeader = React.memo(function SectionHeader({
           {subtitle && (
             <p
               title={subtitle}
-              className="vlds-subtitle text-xs font-medium text-slate-500 mt-0.5 line-clamp-1"
+              className="vlds-subtitle text-[11.5px] font-medium text-slate-500 mt-0.5 line-clamp-1"
             >
               {subtitle}
             </p>
@@ -117,19 +121,19 @@ export const KpiStatCard = React.memo(function KpiStatCard({
   label,
   value,
   subLabel,
-  accentColorClass = 'bg-slate-900',
+  accentColorClass = 'bg-[var(--color-primary)]',
   className = '',
 }: KpiStatCardProps) {
   return (
     <div
-      className={`bg-white border border-slate-200/85 rounded-xl px-4 py-3.5 shadow-2xs flex flex-col justify-between gap-1.5 ${className}`}
+      className={`bg-white border border-slate-200 border-t-2 border-t-[#0d4e9c] rounded-[2px] px-3.5 py-2.5 flex flex-col justify-between gap-1 ${className}`}
     >
       <div className="flex items-center gap-1.5">
-        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${accentColorClass}`} />
-        <span className="text-xs font-semibold text-slate-500 truncate">{label}</span>
+        <span className={`w-1.5 h-1.5 shrink-0 ${accentColorClass}`} />
+        <span className="text-xs font-bold text-slate-600 truncate">{label}</span>
       </div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-lg font-bold text-slate-900 font-mono tabular-nums tracking-tight">
+        <span className="text-[17px] font-bold text-slate-900 font-mono tabular-nums tracking-tight">
           {value}
         </span>
         {subLabel && (

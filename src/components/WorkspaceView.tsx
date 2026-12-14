@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
-import { BudgetCategory, BudgetEntry, InventoryItem, StockChange } from '@/types';
+import { BudgetCategory, BudgetEntry, InventoryItem, StockChange, BudgetFocusTarget } from '@/types';
 import { CategoryStats } from '@/hooks/useBudget';
 
 function BudgetDashboardSkeleton() {
@@ -63,6 +63,8 @@ export interface WorkspaceViewProps {
   addSignal?: (text: string) => void;
   initialTab?: 'budget' | 'inventory' | 'simulator';
   focusSeq?: number;
+  focusTarget?: BudgetFocusTarget | null;
+  onSubViewChange?: (subView: 'categories' | 'plan') => void;
 }
 
 function WorkspaceViewComponent(props: WorkspaceViewProps = {}) {
@@ -125,6 +127,8 @@ function WorkspaceViewComponent(props: WorkspaceViewProps = {}) {
           initialSubView={isSimulatorFocus ? 'plan' : 'categories'}
           initialShowBurnUp={isSimulatorFocus}
           focusSeq={props.focusSeq}
+          focusTarget={props.focusTarget}
+          onSubViewChange={props.onSubViewChange}
         />
       </div>
     </div>

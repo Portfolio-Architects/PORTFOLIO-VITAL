@@ -58,19 +58,19 @@ export const WORKING_MEMORY_CATEGORIES: Record<WorkingMemoryCategory, WorkingMem
     label: '[2027 예산편성]',
     shortLabel: '2027 예산편성',
     badgeClass:
-      'bg-indigo-50 text-indigo-800 border-indigo-200',
+      'bg-[#e6eff9] text-[#0a3b78] border-[#b3cae6]',
     postItClass:
-      'bg-amber-50/75 border-amber-200/90',
-    accentBarClass: 'bg-indigo-600',
+      'bg-white border-slate-200 border-l-[3px] border-l-[#0d4e9c]',
+    accentBarClass: 'bg-[#0d4e9c]',
   },
   directive: {
     id: 'directive',
     label: '[팀장님 지시]',
     shortLabel: '팀장님 지시',
     badgeClass:
-      'bg-amber-100 text-amber-900 border-amber-300',
+      'bg-amber-50 text-amber-800 border-amber-200',
     postItClass:
-      'bg-amber-100/65 border-amber-300/90',
+      'bg-white border-slate-200 border-l-[3px] border-l-[#9a5a12]',
     accentBarClass: 'bg-amber-600',
   },
   audit: {
@@ -80,7 +80,7 @@ export const WORKING_MEMORY_CATEGORIES: Record<WorkingMemoryCategory, WorkingMem
     badgeClass:
       'bg-rose-50 text-rose-800 border-rose-200',
     postItClass:
-      'bg-rose-50/65 border-rose-200/90',
+      'bg-white border-slate-200 border-l-[3px] border-l-[#b2313f]',
     accentBarClass: 'bg-rose-600',
   },
   festival: {
@@ -88,10 +88,10 @@ export const WORKING_MEMORY_CATEGORIES: Record<WorkingMemoryCategory, WorkingMem
     label: '[양재천 행사]',
     shortLabel: '양재천 행사',
     badgeClass:
-      'bg-emerald-50 text-emerald-800 border-emerald-200',
+      'bg-teal-50 text-teal-700 border-teal-200',
     postItClass:
-      'bg-emerald-50/65 border-emerald-200/90',
-    accentBarClass: 'bg-emerald-600',
+      'bg-white border-slate-200 border-l-[3px] border-l-[#0a7672]',
+    accentBarClass: 'bg-[#0a7672]',
   },
   issue_log: {
     id: 'issue_log',
@@ -100,7 +100,7 @@ export const WORKING_MEMORY_CATEGORIES: Record<WorkingMemoryCategory, WorkingMem
     badgeClass:
       'bg-violet-50 text-violet-800 border-violet-200',
     postItClass:
-      'bg-violet-50/65 border-violet-200/90',
+      'bg-white border-slate-200 border-l-[3px] border-l-[#534982]',
     accentBarClass: 'bg-violet-600',
   },
   general: {
@@ -108,9 +108,9 @@ export const WORKING_MEMORY_CATEGORIES: Record<WorkingMemoryCategory, WorkingMem
     label: '[일반 메모]',
     shortLabel: '일반 메모',
     badgeClass:
-      'bg-slate-100 text-slate-700 border-slate-200',
+      'bg-slate-100 text-slate-700 border-slate-300',
     postItClass:
-      'bg-slate-50/90 border-slate-200/90',
+      'bg-white border-slate-200 border-l-[3px] border-l-slate-400',
     accentBarClass: 'bg-slate-500',
   },
 };

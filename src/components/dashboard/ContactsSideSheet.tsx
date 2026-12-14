@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { ContactsBox } from './ContactsBox';
+import { acquireBodyScrollLock } from '@/lib/scroll-lock';
 
 export interface ContactsSideSheetProps {
  isOpen: boolean;
@@ -11,12 +12,9 @@ export interface ContactsSideSheetProps {
 /** Right-anchored slide-over side sheet hosting the Business Contacts directory. */
 export function ContactsSideSheet({ isOpen, onClose }: ContactsSideSheetProps) {
  useEffect(() => {
- if (!isOpen) {
- document.body.style.overflow = '';
- return;
-    }
+ if (!isOpen) return;
 
- document.body.style.overflow = 'hidden';
+ const releaseScrollLock = acquireBodyScrollLock();
  const handleKeyDown = (e: KeyboardEvent) => {
  if (e.key === 'Escape') {
  onClose();
@@ -24,7 +22,7 @@ export function ContactsSideSheet({ isOpen, onClose }: ContactsSideSheetProps) {
     };
  window.addEventListener('keydown', handleKeyDown);
  return () => {
- document.body.style.overflow = '';
+ releaseScrollLock();
  window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);

@@ -5,18 +5,18 @@ import { QueryProviders } from "@/components/QueryProviders";
 const basePath = '';
 
 export const metadata: Metadata = {
-  title: "WORK VITAL",
-  description: "개인용 업무관리 시스템 — 업무, 예산, 재고, 미팅, 프로젝트 통합 관리",
+  title: "통합업무지원시스템",
+  description: "지방행정 예산 · 사업 · 문서 통합업무지원시스템",
   manifest: `${basePath}/manifest.json`,
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "WORK VITAL",
+    title: "통합업무지원시스템",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f172a",
+  themeColor: "#0d4e9c",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

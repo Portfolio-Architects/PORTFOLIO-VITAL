@@ -2,56 +2,221 @@
 @custom-variant dark (&:where(.vlds-dark-disabled, .vlds-dark-disabled *));
 
 @theme {
-  --font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  --font-display: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, 'Cascadia Mono', 'Consolas', monospace;
+  /* Korean Public Workstation Native Typography (Zero External Webfont Requests) */
+  --font-sans: 'Malgun Gothic', '맑은 고딕', 'Dotum', '돋움', 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  --font-display: 'Malgun Gothic', '맑은 고딕', 'Dotum', '돋움', 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  --font-mono: 'Consolas', 'Malgun Gothic', ui-monospace, SFMono-Regular, monospace;
 
-  /* VLDS Semantic Surface & Ink Tokens (Single High-Contrast Light Theme) */
-  --surface-canvas: #f8fafc;
+  /* Global Sharp Rectangular Geometry (Saeol · e-Hojo+ 2px Administrative Grid Standard) */
+  --radius-xs: 1px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 3px;
+  --radius-3xl: 4px;
+
+  /* Flattened Administrative Elevation (No SaaS Floating Drop Shadows) */
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: 0 1px 1px rgba(13, 78, 156, 0.05);
+  --shadow-md: 0 2px 6px rgba(13, 78, 156, 0.08);
+  --shadow-lg: 0 4px 12px rgba(13, 78, 156, 0.12);
+
+  /* VLDS Gangnam Public Admin Precision Palette (Crisp White Clean Light Theme) */
+  --color-white: #ffffff;
+
+  /* Calibrated Neutral-Cool Slate (Anti-Halation Ceiling: slate-900 CR 13.01:1 on card, slate-500 CR 6.23:1 AA) */
+  --color-slate-50: #f8f9fa;
+  --color-slate-100: #f2f4f7;
+  --color-slate-200: #dfe3e8;
+  --color-slate-300: #cbd2da;
+  --color-slate-400: #748396;
+  --color-slate-500: #536275;
+  --color-slate-600: #3f4e61;
+  --color-slate-700: #303f52;
+  --color-slate-800: #2a3748;
+  --color-slate-900: #253242;
+  --color-slate-950: #182334;
+
+  /* Official Gangnam Blue & Saeol Teal Semantic Ramps (WCAG AA/AAA Verified) */
+  --color-indigo-50: #e6eff9;
+  --color-indigo-100: #d1e2f5;
+  --color-indigo-200: #b3cae6;
+  --color-indigo-500: #2a68b3;
+  --color-indigo-600: #0d4e9c;
+  --color-indigo-700: #0a3b78;
+  --color-indigo-800: #082e5e;
+
+  --color-blue-50: #e6eff9;
+  --color-blue-100: #d1e2f5;
+  --color-blue-200: #b3cae6;
+  --color-blue-500: #2a68b3;
+  --color-blue-600: #0d4e9c;
+  --color-blue-700: #0a3b78;
+  --color-blue-800: #082e5e;
+
+  --color-emerald-50: #e8f4ef;
+  --color-emerald-100: #d0e8de;
+  --color-emerald-200: #add4c4;
+  --color-emerald-500: #278064;
+  --color-emerald-600: #1b6950;
+  --color-emerald-700: #14533f;
+  --color-emerald-800: #0f4232;
+
+  --color-teal-50: #e6f5f4;
+  --color-teal-100: #cbeae8;
+  --color-teal-200: #9ed7d4;
+  --color-teal-500: #04b4ae;
+  --color-teal-600: #0a7672;
+  --color-teal-700: #085f5c;
+  --color-teal-800: #064c4a;
+
+  --color-amber-50: #f8f2e6;
+  --color-amber-100: #efe2ca;
+  --color-amber-200: #dec69d;
+  --color-amber-500: #b5792b;
+  --color-amber-600: #9a5a12;
+  --color-amber-700: #7f490e;
+  --color-amber-800: #683b0b;
+  --color-amber-900: #542f09;
+
+  --color-rose-50: #f9eaec;
+  --color-rose-100: #f1d4d8;
+  --color-rose-200: #e1b2b9;
+  --color-rose-500: #c74755;
+  --color-rose-600: #b2313f;
+  --color-rose-700: #922632;
+  --color-rose-800: #781e28;
+
+  --color-violet-50: #efedf7;
+  --color-violet-100: #dfdbed;
+  --color-violet-200: #c5bce0;
+  --color-violet-500: #695e99;
+  --color-violet-600: #534982;
+  --color-violet-700: #42396a;
+  --color-violet-800: #342d55;
+
+  /* VLDS Semantic Surface & Ink Tokens (Crisp Neutral White Light Theme) */
+  --surface-canvas: #fafafa;
   --surface-card: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --border-subtle: rgba(226, 232, 240, 0.85);
-  --border-strong: #cbd5e1;
-  --text-ink: #0f172a;
-  --text-body: #334155;
-  --text-muted: #64748b;
+  --surface-subtle: #f2f4f7;
+  --surface-hover: #eaedf2;
+  --surface-table-header: #f3f5f8;
+  --border-subtle: rgba(223, 227, 232, 0.94);
+  --border-strong: #cbd2da;
+  --text-ink: #253242;
+  --text-body: #303f52;
+  --text-muted: #536275;
 
-  /* Brand & Status Tokens (Backward-compatible aliases preserved) */
-  --color-primary: #4A6CF7;
-  --color-primary-light: #7B93FA;
-  --color-primary-dark: #3451D1;
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-danger: #EF4444;
-  --color-bg: #f8fafc;
+  /* Official Gangnam Saeol · e-Hojo+ Chrome Tokens (Synced with src/lib/vlds-colors.ts) */
+  --gov-topbar-bg: #ffffff;
+  --gov-saeol-teal: #04b4ae;
+  --gov-saeol-teal-hover: #039c97;
+  --gov-saeol-teal-deep: #0a7672;
+  --gov-gnb-bg: #0d4e9c;
+  --gov-gnb-active: #0a3b78;
+  --gov-gnb-hover: #165eb3;
+  --gov-gnb-accent: #04b4ae;
+  --gov-panel-header: #f7f8fa;
+  --gov-table-header: #f3f5f8;
+  --gov-table-hover: #f5f7fa;
+
+  /* Brand & Domain Status Tokens (Synced with src/lib/vlds-colors.ts) */
+  --color-primary: #0d4e9c;
+  --color-primary-light: #2a68b3;
+  --color-primary-dark: #0a3b78;
+  --color-primary-soft: #e6eff9;
+  --color-primary-border: #b3cae6;
+  --color-success: #1b6950;
+  --color-warning: #9a5a12;
+  --color-danger: #b2313f;
+  --color-daily: #0a7672;
+  --color-reserve: #534982;
+  --color-bg: #fafafa;
   --color-card: #ffffff;
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-tertiary: #94a3b8;
-  --color-border: #e2e8f0;
-  --color-border-light: #f1f5f9;
+  --color-text-primary: #253242;
+  --color-text-secondary: #3f4e61;
+  --color-text-tertiary: #748396;
+  --color-border: #dfe3e8;
+  --color-border-light: #f2f4f7;
 }
 
 :root {
   color-scheme: light;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 10px 25px rgba(15, 23, 42, 0.10);
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --shadow-sm: 0 1px 1px rgba(13, 78, 156, 0.05);
+  --shadow-md: 0 2px 6px rgba(13, 78, 156, 0.08);
+  --shadow-lg: 0 4px 12px rgba(13, 78, 156, 0.12);
+}
+
+/* Reserve root vertical scrollbar gutter across all tabs to prevent horizontal coordinate shift */
+html {
+  scrollbar-gutter: stable;
+  background-color: var(--surface-canvas);
 }
 
 body {
   font-family: var(--font-sans);
   background-color: var(--surface-canvas);
   color: var(--text-ink);
+  font-size: 13px;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, h4, h5, h6, .font-extrabold, .font-black {
   font-family: var(--font-display);
+}
+
+/* Official e-Hojo+ / Saeol Administrative Panel & Grid Utilities */
+.gov-panel {
+  background-color: var(--surface-card);
+  border: 1px solid var(--color-border);
+  border-top: 2px solid var(--gov-gnb-bg);
+  border-radius: 2px;
+}
+
+.gov-panel-header {
+  background-color: var(--gov-panel-header);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.gov-square-bullet {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background-color: var(--gov-gnb-bg);
+  flex-shrink: 0;
+}
+
+.gov-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.gov-table th {
+  background-color: var(--gov-table-header);
+  color: #0a3b78;
+  font-weight: 700;
+  border: 1px solid var(--color-border);
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+
+.gov-table td {
+  border: 1px solid #e5e8ed;
+  padding: 5px 8px;
+  color: var(--text-ink);
+}
+
+.gov-table tbody tr:nth-child(even) {
+  background-color: #fcfcfd;
+}
+
+.gov-table tbody tr:hover {
+  background-color: var(--gov-table-hover);
 }
 
 /* Zero-Reflow Selective Transitions (No transition: all) */
@@ -69,20 +234,24 @@ button, a, .nav-item {
   }
 }
 
-/* Custom scrollbar */
+/* Custom scrollbar (Administrative Flat Bar + Zero-Shift Vertical Gutter) */
+.custom-scrollbar.overflow-y-auto,
+.vlds-scroll-stable {
+  scrollbar-gutter: stable;
+}
 .custom-scrollbar::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
+  background: #fafafa;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 10px;
+  background: #cbd2da;
+  border-radius: 1px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #748396;
 }
 
 /* No scrollbar */
@@ -94,7 +263,7 @@ button, a, .nav-item {
   transition: border-color 120ms ease;
 }
 .card-hover:hover {
-  border-color: var(--border-strong);
+  border-color: var(--color-primary);
 }
 
 /* Progress bar (Zero layout-reflow width transition) */
@@ -104,25 +273,25 @@ button, a, .nav-item {
 
 /* Sidebar link active state */
 .nav-item:hover {
-  background-color: rgba(74, 108, 247, 0.06);
+  background-color: rgba(13, 78, 156, 0.08);
 }
 .nav-item.active {
-  background-color: rgba(74, 108, 247, 0.1);
+  background-color: rgba(13, 78, 156, 0.14);
   color: var(--color-primary);
 }
 
 /* Modal backdrop (Zero GPU blur readback for Localhost 60fps) */
 .modal-backdrop {
-  background-color: rgba(15, 23, 42, 0.45);
+  background-color: rgba(20, 32, 51, 0.45);
 }
 
-/* Badge styles */
+/* Badge styles (Rectangular Administrative Tag) */
 .badge {
   font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  letter-spacing: 0.01em;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 2px;
+  letter-spacing: 0;
 }
 
 /* Calendar grid */
@@ -130,7 +299,7 @@ button, a, .nav-item {
   transition: background-color 100ms ease;
 }
 .calendar-cell:hover {
-  background-color: rgba(74, 108, 247, 0.04);
+  background-color: rgba(13, 78, 156, 0.06);
 }
 
 /* Kanban column */
@@ -138,25 +307,25 @@ button, a, .nav-item {
   min-height: 200px;
 }
 
-/* Priority colors */
-.priority-high { color: #b91c1c; background-color: rgba(239, 68, 68, 0.09); }
-.priority-medium { color: #b45309; background-color: rgba(245, 158, 11, 0.10); }
-.priority-low { color: #047857; background-color: rgba(16, 185, 129, 0.10); }
+/* Priority colors (Official Muted Semantics) */
+.priority-high { color: #922632; background-color: rgba(178, 49, 63, 0.10); }
+.priority-medium { color: #7f490e; background-color: rgba(181, 121, 43, 0.12); }
+.priority-low { color: #14533f; background-color: rgba(27, 105, 80, 0.10); }
 
 /* Status colors */
-.status-todo { color: #475569; background-color: rgba(71, 85, 105, 0.08); }
-.status-in-progress { color: #3451D1; background-color: rgba(74, 108, 247, 0.09); }
-.status-done { color: #047857; background-color: rgba(16, 185, 129, 0.10); }
+.status-todo { color: #3f4e61; background-color: rgba(63, 78, 97, 0.10); }
+.status-in-progress { color: #0a3b78; background-color: rgba(13, 78, 156, 0.10); }
+.status-done { color: #14533f; background-color: rgba(27, 105, 80, 0.10); }
 
 /* VLDS Solid Surface Panels (Replaces heavy backdrop-filter blur) */
 .glass-panel {
   background: rgba(255, 255, 255, 0.98) !important;
-  border: 1px solid var(--border-subtle) !important;
+  border: 1px solid var(--color-border) !important;
 }
 
 .glass-panel-dark {
-  background: rgba(15, 23, 42, 0.96) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: rgba(13, 78, 156, 0.98) !important;
+  border: 1px solid rgba(250, 251, 253, 0.16) !important;
 }
 
 /* VLDS Native Offscreen Rendering Isolation Utilities */
@@ -210,13 +379,13 @@ button, a, .nav-item {
 }
 
 mark.highlight {
-  background-color: rgba(74, 108, 247, 0.12) !important;
-  color: var(--color-primary) !important;
+  background-color: rgba(13, 78, 156, 0.14) !important;
+  color: var(--color-primary-dark) !important;
   font-weight: 700;
-  padding: 0 3px;
-  border-radius: 4px;
+  padding: 0 2px;
+  border-radius: 1px;
   text-decoration: underline;
-  text-decoration-color: rgba(74, 108, 247, 0.3);
+  text-decoration-color: rgba(13, 78, 156, 0.35);
 }
 
 @keyframes shimmer {

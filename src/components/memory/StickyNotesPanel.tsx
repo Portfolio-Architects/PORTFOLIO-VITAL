@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { StickyNoteColor } from '@/types';
 import { useWorkingMemory } from '@/hooks/useWorkingMemory';
+import { acquireBodyScrollLock } from '@/lib/scroll-lock';
 import {
   STICKY_NOTE_COLORS,
   STICKY_NOTE_COLOR_MAP,
@@ -46,12 +47,9 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      document.body.style.overflow = '';
-      return;
-    }
+    if (!isOpen) return;
 
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = acquireBodyScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -59,7 +57,7 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = '';
+      releaseScrollLock();
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);
@@ -98,21 +96,21 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
         id="sticky-notes-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="포스트잇"
+        aria-label="업무 메모"
         data-testid="sticky-notes-panel"
-        className="w-full sm:w-[360px] md:w-[380px] max-w-full h-full bg-[#fafaf8] border-l border-slate-200/90 shadow-xl flex flex-col text-slate-900 select-none"
+        className="w-full sm:w-[360px] md:w-[380px] max-w-full h-full bg-[var(--surface-canvas)] border-l border-slate-300 shadow-lg flex flex-col text-slate-900 select-none"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Compact Header */}
-        <div className="px-4 py-3 bg-white border-b border-slate-200/90 flex items-center justify-between gap-2 shrink-0">
+        {/* Official Gangnam Blue Header Bar */}
+        <div className="px-4 py-2.5 bg-[#0d4e9c] text-white border-b-2 border-[#04b4ae] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <StickyNote className="w-4 h-4 text-amber-500 shrink-0" />
-            <h2 className="text-sm font-extrabold text-slate-900 tracking-tight truncate">
-              포스트잇
+            <StickyNote className="w-4 h-4 text-[#04b4ae] shrink-0" />
+            <h2 className="text-sm font-bold text-white tracking-tight truncate">
+              업무 메모
             </h2>
             <span
               data-testid="sticky-notes-count"
-              className="px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 text-amber-900 font-mono tabular-nums"
+              className="px-1.5 py-0.5 rounded-[2px] text-[11px] font-bold bg-[#0a3b78] text-white border border-white/20 font-mono tabular-nums"
             >
               {pendingMemos.length}
             </span>
@@ -126,7 +124,7 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
               disabled={isSyncingInbox}
               title="모바일 /memo 동기화"
               aria-label="모바일 메모 동기화"
-              className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-900 border border-slate-200/90 transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-[2px] bg-[#0a3b78] hover:bg-[#082e5e] text-white border border-white/20 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingInbox ? 'animate-spin' : ''}`} />
             </button>
@@ -136,8 +134,8 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
               data-testid="sticky-notes-close"
               onClick={onClose}
               title="숨기기 (Esc · Alt+N)"
-              aria-label="포스트잇 숨기기"
-              className="inline-flex items-center gap-1 px-2.5 h-7 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-slate-900 text-xs font-bold transition-colors cursor-pointer"
+              aria-label="업무 메모 숨기기"
+              className="inline-flex items-center gap-1 px-2.5 h-7 rounded-[2px] bg-[#0a3b78] hover:bg-[#082e5e] text-white border border-white/20 text-xs font-bold transition-colors cursor-pointer"
             >
               <span>숨기기</span>
               <X className="w-3.5 h-3.5" />
@@ -146,9 +144,9 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
         </div>
 
         {/* 3-Second Quick Attach Box */}
-        <div className="p-3.5 border-b border-slate-200/80 bg-white/70 shrink-0">
+        <div className="p-3 border-b border-slate-200 bg-white shrink-0">
           <div
-            className={`rounded-lg border p-2.5 transition-colors shadow-[0_1px_3px_rgba(15,23,42,0.05)] ${activeColorMeta.inputClass}`}
+            className={`rounded-[2px] border p-2.5 transition-colors ${activeColorMeta.inputClass}`}
           >
             <textarea
               ref={inputRef}
@@ -157,11 +155,11 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={handleKeyDown}
               rows={2}
-              placeholder="20~50자 메모 · Enter 부착"
-              className="w-full bg-transparent text-[13.5px] font-semibold text-slate-900 placeholder:text-slate-500/80 placeholder:font-normal leading-snug focus:outline-none resize-none select-text"
+              placeholder="20~50자 업무 메모 · Enter 등록"
+              className="w-full bg-transparent text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal leading-snug focus:outline-none resize-none select-text"
             />
-            <div className="mt-2 pt-1.5 border-t border-slate-900/10 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5" role="group" aria-label="새 포스트잇 색상">
+            <div className="mt-2 pt-1.5 border-t border-slate-200 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5" role="group" aria-label="새 메모 분류">
                 {STICKY_NOTE_COLORS.map((c) => {
                   const isSelected = c.id === selectedColor;
                   return (
@@ -172,8 +170,8 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
                       onClick={() => setSelectedColor(c.id)}
                       title={c.label}
                       aria-label={c.label}
-                      className={`w-4 h-4 rounded-full border cursor-pointer transition-transform ${c.dotClass} ${
-                        isSelected ? 'ring-2 ring-slate-900/75 scale-110' : 'opacity-70 hover:opacity-100'
+                      className={`w-3.5 h-3.5 rounded-[2px] border cursor-pointer transition-opacity ${c.dotClass} ${
+                        isSelected ? 'ring-2 ring-[#0d4e9c]' : 'opacity-65 hover:opacity-100'
                       }`}
                     />
                   );
@@ -196,10 +194,10 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
                   data-testid="sticky-notes-submit"
                   onClick={() => void handleAttach()}
                   disabled={trimmedLength === 0}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-[#0d4e9c] hover:bg-[#0a3b78] disabled:bg-slate-300 text-white text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>붙이기</span>
+                  <span>등록</span>
                 </button>
               </div>
             </div>
@@ -207,10 +205,10 @@ export function StickyNotesPanel({ isOpen, onClose }: StickyNotesPanelProps) {
         </div>
 
         {/* Sticky Notes Stack */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-3.5 space-y-2.5 select-text">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-2 select-text">
           {pendingMemos.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-white/60 px-4 py-8 text-center">
-              <p className="text-xs font-semibold text-slate-500">부착된 포스트잇 없음</p>
+            <div className="rounded-[2px] border border-dashed border-slate-300 bg-white px-4 py-8 text-center">
+              <p className="text-xs font-semibold text-slate-500">등록된 업무 메모 없음</p>
               <p className="text-[11px] text-slate-400 mt-1">상단 입력칸 작성 후 Enter</p>
             </div>
           ) : (

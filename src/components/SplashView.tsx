@@ -5,22 +5,18 @@ import { VitalLogo } from '@/components/ui/VitalLogo';
 
 export function SplashView() {
   return (
-    <div 
-      className="relative w-full min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center pointer-events-none select-none p-4"
+    <div
+      className="relative w-full min-h-screen bg-[var(--surface-canvas)] flex flex-col items-center justify-center pointer-events-none select-none p-4"
       suppressHydrationWarning
     >
-      <div className="bg-white border border-slate-200/80 rounded-xl shadow-2xs flex flex-col items-center gap-4 max-w-sm w-full text-center p-6">
-        <div className="relative flex items-center justify-center w-12 h-12 rounded-xl bg-slate-900 text-white shadow-2xs">
-          <div className="absolute -inset-1.5 rounded-2xl border border-slate-200/80 border-t-slate-900 animate-spin duration-1000" />
-          <VitalLogo className="w-6 h-6 text-white" />
+      <div className="bg-white border border-slate-200 rounded-[2px] max-w-xs w-full overflow-hidden shadow-sm">
+        <div className="bg-[#0d4e9c] text-white px-4 py-2.5 flex items-center gap-2 border-b-2 border-[#04b4ae]">
+          <VitalLogo className="w-4 h-4 text-white shrink-0" />
+          <h1 className="text-[13px] font-bold tracking-tight">통합업무지원시스템</h1>
         </div>
-        
-        <div className="flex flex-col gap-1.5">
-          <h1 className="text-sm font-extrabold text-slate-900 tracking-[-0.02em]">
-            WORK VITAL
-          </h1>
-          <div className="h-px bg-slate-100 my-1 w-full max-w-[180px] mx-auto" />
-          <p className="text-[11px] text-slate-500 font-medium leading-relaxed max-w-[260px] mx-auto">
+        <div className="p-5 flex flex-col items-center gap-2.5 text-center">
+          <div className="w-5 h-5 border-2 border-slate-200 border-t-[#0d4e9c] rounded-full animate-spin" />
+          <p className="text-xs text-slate-600 font-semibold">
             로컬 데이터 연결 중
           </p>
         </div>
