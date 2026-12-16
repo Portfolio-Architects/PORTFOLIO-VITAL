@@ -24,8 +24,9 @@ const ALLOWED_SHEETS = new Set([
   'MAP_CUSTOMIZATION', 'BOSS_SCHEDULE',
   'PLANNING_MAP_CUSTOMIZATION',
   'EXTERNAL_DOCS', 'CLASSIFICATION_WORDS',
-  'SCHEDULES', 'CONTACTS',
+  'SCHEDULES',
   'WORKING_MEMORY'
+  // CONTACTS는 PIPA 개인정보 보호를 위해 로컬 전용 격리(클라우드 KV 동기화 제외)
 ]);
 
 function kvKey(sheet: string): string {

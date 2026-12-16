@@ -48,6 +48,11 @@ next-env.d.ts
 /data/backups/
 /data/.diagnose_cache.json
 
+# local-only personal contact data (PIPA Rule Q: never commit to Git)
+/data/CONTACTS.json
+/data/local_contacts.txt
+/data/archive/hchps-backup.json
+
 # agents and scratch (keep .agents/skills/, .agents/hooks.json, and core HWPX compiler tracked in VCS)
 /.agents/*
 !/.agents/skills/
