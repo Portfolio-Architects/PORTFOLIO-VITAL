@@ -44,6 +44,7 @@ const syncRulesModule = require('../scripts/sync-rules.js');
 const {
   loadStrictSchemas,
   loadStrictSchemasSync,
+  decryptContactsEnvelopeIfNeeded,
   buildSheetsToCheck,
   validateSheetRecords,
   validateFestivalSSOT,
@@ -537,7 +538,8 @@ describe('Milestone 275 & 276 & 280 & Phase 4 Task 4.3: 12-Domain Dynamic Schema
           return;
         }
 
-        const data = JSON.parse(raw);
+        const rawParsed = JSON.parse(raw);
+        const data = sheetName === 'CONTACTS' ? decryptContactsEnvelopeIfNeeded(rawParsed) : rawParsed;
         expect(Array.isArray(data)).toBe(true);
 
         const harnessEntry = SHEETS_TO_CHECK.find((s: { name: string }) => s.name === sheetName);

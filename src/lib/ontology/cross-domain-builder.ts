@@ -8,6 +8,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { decryptContactsIfEncrypted } from '@/lib/server/contacts-crypto';
 import {
   CANONICAL_PROJECT_KEYS,
   CANONICAL_PROJECT_METADATA,
@@ -362,7 +363,14 @@ export function loadAllSources(customGraph?: AdminOntologyGraph): LoadedSources 
   const simulations: SimulationEntry[] = readJson('BUDGET_SIMULATIONS.json', []);
   const weeklyReports: WeeklyReportDto[] = readJson('WEEKLY_REPORTS.json', []);
   const festivalData: any = readJson('FESTIVAL_YANGJAE_2026.json', null);
-  const contacts: Contact[] = readJson('CONTACTS.json', []);
+  const rawContacts: unknown = readJson('CONTACTS.json', []);
+  let contacts: Contact[] = [];
+  try {
+    const dec = decryptContactsIfEncrypted<Contact[]>(rawContacts);
+    contacts = Array.isArray(dec) ? dec : [];
+  } catch {
+    contacts = [];
+  }
   const auditGaps: AdminAuditGap[] = detectAuditGaps(graph);
 
   // Single pass pre-index for archive items

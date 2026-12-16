@@ -362,6 +362,48 @@ function validateRwseRsiIntegrity(options = {}) {
   };
 }
 
+function decryptContactsEnvelopeIfNeeded(parsed) {
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    parsed.__vital_enc !== 'aes-256-gcm-v1'
+  ) {
+    return parsed;
+  }
+  const crypto = require('crypto');
+  let rawKey = (process.env.VITAL_CONTACTS_ENC_KEY || '').trim();
+  if (!rawKey) {
+    const envPath = path.join(process.cwd(), '.env.local');
+    if (fs.existsSync(envPath)) {
+      for (const line of fs.readFileSync(envPath, 'utf-8').split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const eq = trimmed.indexOf('=');
+        if (eq === -1) continue;
+        if (trimmed.slice(0, eq).trim() === 'VITAL_CONTACTS_ENC_KEY') {
+          rawKey = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+          break;
+        }
+      }
+    }
+  }
+  if (!rawKey) {
+    throw new Error('Encrypted CONTACTS.json requires VITAL_CONTACTS_ENC_KEY in env or .env.local');
+  }
+  const key = /^[0-9a-fA-F]{64}$/.test(rawKey)
+    ? Buffer.from(rawKey, 'hex')
+    : crypto.createHash('sha256').update(rawKey, 'utf-8').digest();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(parsed.iv, 'base64'));
+  decipher.setAAD(Buffer.from('VITAL:CONTACTS:v1', 'utf-8'));
+  decipher.setAuthTag(Buffer.from(parsed.tag, 'base64'));
+  const plain = Buffer.concat([
+    decipher.update(Buffer.from(parsed.ciphertext, 'base64')),
+    decipher.final(),
+  ]).toString('utf-8');
+  return JSON.parse(plain);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const isQuick = args.includes('--quick') || args.includes('--db-only');
@@ -400,7 +442,17 @@ async function main() {
         continue;
       }
 
-      const data = JSON.parse(rawContent);
+      const rawParsed = JSON.parse(rawContent);
+      const isEncryptedContacts =
+        sheet.name === 'CONTACTS' &&
+        rawParsed &&
+        typeof rawParsed === 'object' &&
+        !Array.isArray(rawParsed) &&
+        rawParsed.__vital_enc === 'aes-256-gcm-v1';
+      const data = isEncryptedContacts ? decryptContactsEnvelopeIfNeeded(rawParsed) : rawParsed;
+      if (isEncryptedContacts) {
+        console.log(`🔐 [CRYPTO PASS] 'CONTACTS' decrypted from AES-256-GCM envelope.`);
+      }
       if (!Array.isArray(data)) {
         console.error(`❌ [HARNESS ERROR] Database '${sheet.name}' must be a JSON array.`);
         failedCount++;
@@ -567,6 +619,7 @@ module.exports = {
   loadStrictSchemas,
   loadStrictSchemasSync,
   loadFestivalFallbackSync,
+  decryptContactsEnvelopeIfNeeded,
   buildSheetsToCheck,
   validateSheetRecords,
   validateFestivalSSOT,

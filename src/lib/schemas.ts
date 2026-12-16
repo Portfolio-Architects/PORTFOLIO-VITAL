@@ -201,6 +201,45 @@ export const ScheduleSchema = z.object({
 export type ScheduleDto = z.infer<typeof ScheduleSchema>;
 
 // ============ Contacts Module ============
+export function isLuhnCard16(digits: string): boolean {
+  if (digits.length !== 16 || !/^[34569]\d{15}$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = 0; i < 16; i++) {
+    let d = Number(digits[15 - i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+export function detectBlockedPipaSecret(payload: unknown): string | null {
+  const texts: string[] = [];
+  const collect = (val: unknown) => {
+    if (typeof val === 'string') texts.push(val);
+    else if (Array.isArray(val)) val.forEach(collect);
+    else if (val && typeof val === 'object') Object.values(val).forEach(collect);
+  };
+  collect(payload);
+
+  const cardRe = /(?<![\d*-])([34569]\d{3})[\s-]?(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})(?![\d*-])/g;
+  const rrnRe = /(?<![\d*-])\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?[1-8]\d{6}(?![\d*-])/;
+
+  for (const t of texts) {
+    if (rrnRe.test(t)) return '주민등록번호 또는 외국인등록번호 원문은 연락처에 저장할 수 없습니다.';
+    let m: RegExpExecArray | null;
+    cardRe.lastIndex = 0;
+    while ((m = cardRe.exec(t)) !== null) {
+      if (isLuhnCard16(m[1] + m[2] + m[3] + m[4])) {
+        return '신용/체크카드 16자리 번호는 연락처에 저장할 수 없습니다.';
+      }
+    }
+  }
+  return null;
+}
+
 export const ContactSchema = z.object({
   id: z.string().catch('unknown-contact'),
   name: z.string().catch('이름 없음'),
@@ -801,6 +840,15 @@ export const StrictContactSchema = z.object({
   lastContactedAt: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
+}).superRefine((val, ctx) => {
+  const blockedMsg = detectBlockedPipaSecret(val);
+  if (blockedMsg) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['notes'],
+      message: blockedMsg,
+    });
+  }
 });
 
 export const StrictWorkingMemoryIssueMetaSchema = z.object({

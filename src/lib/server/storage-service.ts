@@ -1,6 +1,10 @@
 import { promises as fs } from 'fs';
 import path from 'path';
-import { getDomainSchema } from '@/lib/schemas';
+import { getDomainSchema, detectBlockedPipaSecret } from '@/lib/schemas';
+import {
+  serializeContactsForDisk,
+  decryptContactsIfEncrypted,
+} from '@/lib/server/contacts-crypto';
 
 export interface StorageOptions {
   dataDir?: string;
@@ -273,7 +277,8 @@ export async function readSheetData<T = unknown>(
       if (!raw.trim()) {
         throw new Error('File is empty');
       }
-      const parsed = JSON.parse(raw);
+      const rawParsed = JSON.parse(raw);
+      const parsed = sheet === 'CONTACTS' ? decryptContactsIfEncrypted(rawParsed) : rawParsed;
       if (currentMtime > 0) {
         apiCache.set(sheet, {
           data: parsed,
@@ -299,7 +304,9 @@ export async function readSheetData<T = unknown>(
           if (jsonFiles.length > 0) {
             const latestBackupFile = path.join(backupDir, jsonFiles[jsonFiles.length - 1]);
             const backupData = await fs.readFile(latestBackupFile, 'utf-8');
-            const parsed = JSON.parse(backupData);
+            const rawBackupParsed = JSON.parse(backupData);
+            const parsed =
+              sheet === 'CONTACTS' ? decryptContactsIfEncrypted(rawBackupParsed) : rawBackupParsed;
 
             // Recover broken file with latest backup
             await safeWriteFile(filePath, backupData);
@@ -346,10 +353,14 @@ export async function backupSheet(
   lastBackupTimes.set(sheet, nowMs);
 
   try {
-    const dataStr = JSON.stringify(data, null, 2);
+    const isContacts = sheet === 'CONTACTS';
+    const dataStr = isContacts
+      ? serializeContactsForDisk(data)
+      : JSON.stringify(data, null, 2);
     const now = new Date();
+    const maxSon = isContacts ? 3 : 20;
 
-    // 1. Son 백업 (최근 20개 변경 이력)
+    // 1. Son 백업 (일반 시트 최근 20개 / CONTACTS는 PIPA 최소화 원칙에 따라 암호화 3본 제한)
     const backupDir = getBackupDir(sheet);
     const timestamp = now.toISOString().replace(/[:.]/g, '-');
     const backupFile = path.join(backupDir, `${timestamp}_${sheet}.json`);
@@ -359,8 +370,8 @@ export async function backupSheet(
     try {
       const files = await fs.readdir(backupDir);
       const jsonFiles = files.filter((f) => f.endsWith('.json') && !f.endsWith('.tmp')).sort();
-      if (jsonFiles.length > 20) {
-        const toDelete = jsonFiles.slice(0, jsonFiles.length - 20);
+      if (jsonFiles.length > maxSon) {
+        const toDelete = jsonFiles.slice(0, jsonFiles.length - maxSon);
         for (const file of toDelete) {
           try {
             await fs.unlink(path.join(backupDir, file));
@@ -368,6 +379,11 @@ export async function backupSheet(
         }
       }
     } catch {}
+
+    // CONTACTS는 일별/주별 장기 복제 백업을 생성하지 않고 최대 3본만 유지함 (PIPA 보유 최소화)
+    if (isContacts) {
+      return;
+    }
 
     // 2. Father 백업 (일별 아카이브 - 최대 7일 보존)
     const dailyDir = getBackupDir(sheet, 'daily');
@@ -426,13 +442,24 @@ export async function writeSheetData<T = unknown>(
   data: T,
   options?: WriteSheetOptions
 ): Promise<WriteResult> {
+  // 0. PIPA Rule Q: CONTACTS 내 카드번호(16자리 Luhn) 및 주민/외국인등록번호 저장 차단
+  if (sheet === 'CONTACTS') {
+    const blockedMsg = detectBlockedPipaSecret(data);
+    if (blockedMsg) {
+      throw new Error(`[PIPA_SECRET_BLOCKED] ${blockedMsg}`);
+    }
+  }
+
   // 1. Zod 유효성 검사 적용 (무결성 깨진 데이터 디스크 쓰기 방지)
   if (!options?.skipValidation && !validateDataPayload(sheet, data)) {
     throw new Error(`[Zod validation failed] Data structure is invalid for sheet: ${sheet}`);
   }
 
   const filePath = getSheetFilePath(sheet);
-  const dataStr = JSON.stringify(data, null, 2);
+  const dataStr =
+    sheet === 'CONTACTS'
+      ? serializeContactsForDisk(data)
+      : JSON.stringify(data, null, 2);
 
   // 2. 직접 안전 파일 쓰기 (재시도 및 임시파일 원자적 rename)
   await safeWriteFile(filePath, dataStr, options?.retries, options?.delay);
